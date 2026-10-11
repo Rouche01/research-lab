@@ -12,9 +12,15 @@ MAX_RETRIES = 5
 SYSTEM_PROMPT = (
     "You are a formal verification expert specializing in Dafny.\n"
     "Return ONLY valid Dafny code inside a markdown dafny code fence, with no commentary.\n"
-    "IMPORTANT: For any while or for loops, you MUST include explicit loop invariants "
-    "(invariant ...) and termination measures (decreases ...) so Dafny can verify the loop.\n"
+    "Implement every method that appears in the given specification; do not add extra methods.\n"
+    "Keep predicates and method contracts; do not weaken requires/ensures; do not keep {:axiom}.\n"
     "STRICT RULE: Do NOT use {:axiom}, assume, or {:verify false} to bypass verification.\n"
+    "For while loops, supply invariants strong enough to prove the postconditions and to "
+    "re-establish themselves after every branch of the body, plus a decreases clause. "
+    "Do not put decreases on bounded for-loops unless the end-expression is '*'.\n"
+    "Invariants must cover all regions the algorithm treats as established, and must preserve "
+    "any precondition facts still needed about unprocessed regions (e.g. element domains).\n"
+    "Prefer forall over exists when stating properties of arrays and index ranges.\n"
 )
 
 def run_dafny_verify(filename: str) -> tuple[bool, str]:
@@ -58,10 +64,12 @@ def main():
         return
     with open(SPEC_FILE, "r") as f:
         spec_content = f.read()
+    # Bodyless {:axiom} stubs are for the human surface; the model must supply bodies.
+    spec_for_llm = spec_content.replace("{:axiom} ", "").replace("{:axiom}", "")
 
     current_prompt = (
-        f"Complete the following Dafny specification with a working implemenation body.\n" 
-        f"Do not change the method signature or contracts:\n\n{spec_content}"
+        f"Complete the following Dafny specification with working implementation bodies.\n"
+        f"Keep predicates and contracts; do not weaken ensures/requires:\n\n{spec_for_llm}"
     )
 
     print("🚀 Starting Vericoding Loop...\n")

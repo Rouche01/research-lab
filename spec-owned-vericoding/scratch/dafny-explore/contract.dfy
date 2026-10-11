@@ -19,7 +19,7 @@ method {:axiom} BinarySearch(a: array<int>, key: int) returns (index: int)
 predicate IsValid(a: array<int>)
     reads a
 {
-    forall k :: 0 <= k < a.Length ==> a[k] >= 0 || a[k] == 0 || a[k] == 1 || a[k] == 2
+    forall k :: 0 <= k < a.Length ==> 0 <= a[k] <= 2
 }
 
 method {:axiom} DutchNationalFlag(a: array<int>) returns (b: int, c: int)
@@ -29,3 +29,8 @@ method {:axiom} DutchNationalFlag(a: array<int>) returns (b: int, c: int)
     ensures forall k :: 0 <= k < b ==> a[k] == 0
     ensures forall k :: b <= k < c ==> a[k] == 1
     ensures forall k :: c <= k < a.Length ==> a[k] == 2
+
+// method {:axiom} Sort(a: array<int>)
+//     modifies a
+//     ensures multiset(a[..]) == multiset(old(a[..]))
+//     ensures IsSorted(a)
