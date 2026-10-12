@@ -1,3 +1,13 @@
+"""Fill a Dafny spec with an LLM, then `dafny verify` until it passes or retries run out.
+
+Paths are relative to the current working directory, not this file:
+  contract.dfy   spec to complete
+  solution.dfy   implementation written here
+
+Requires OPENAI_API_KEY and `dafny` on PATH. Install deps from this folder's
+.venv (`openai`). Shared launcher: scratch/run.sh — `../run.sh` inside a
+subfolder, or `./run.sh <subfolder>` from scratch/.
+"""
 import subprocess
 import os
 import re

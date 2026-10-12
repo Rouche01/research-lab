@@ -1,0 +1,40 @@
+{ 
+    "app_name": "CommunityEngager", 
+    "stage_name": "filter_actionable_candidates", 
+    "permissions": ["community.reddit.write"], 
+    "types": [
+        {
+            "name": "Status",
+            "kind": "enum",
+            "variants": ["Proposed", "Postable", "Rejected"]
+        },
+        {
+            "name": "CandidateScore",
+            "kind": "refinement",
+            "base_type": "int",
+            "constraint": "0 <= self <= 5"
+        },
+        {
+            "name": "CommunityCandidate",
+            "kind": "struct",
+            "fields": [
+                {"name": "rulesOk", "type": "bool"},
+                {"name": "score", "type": "CandidateScore"},
+                {"name": "status", "type": "Status"}
+            ]
+        }
+    ],
+    "inputs": [ 
+        {"name": "candidates", "type": "array<CommunityCandidate>"}
+    ], 
+    "outputs": [ 
+        {"name": "count", "type": "int"} 
+    ], 
+    "preconditions": [ 
+        "candidates.Length > 0" 
+    ], 
+    "postconditions": [ 
+        "0 <= count <= candidates.Length", 
+        "forall i :: 0 <= i < candidates.Length ==> (candidates[i].rulesOk && candidates[i].score >= 4 ==> count >= 1)" 
+    ] 
+}
