@@ -22,3 +22,7 @@ Dated, running journal. Append, don't edit history.
 - Started Dafny practice under [scratch/dafny-explore/](./scratch/dafny-explore/): `contract.dfy` as human-owned spec, `dafny_runner.py` as LLM → extract → `dafny verify` retry loop, local `.venv` + `requirements.txt`.
 - Runner gotchas logged in code: success line is on stdout (not stderr); stub bodies need `expect false` / `assume {:axiom} false` (empty `{}` fails postconditions); system prompt forbids axiom/assume bypasses for real practice.
 - Added `scratch/dafny-explore/.gitignore` so `.venv/`, `__pycache__/`, and `.env*` stay out of git.
+
+## 2026-10-28
+
+- Relay OS direction moved to generated HITL workflows: intent → llm-scaffolded Spec v2 over fixed engine capabilities → validator → freeze → manifest → generic interpreter + evals. Updated README Related threads with concrete hook points (verified gating core, Spec → Dafny invariants, capability contracts, verified bodies) and what Relay feeds back (human edits to frozen Specs as "spec was wrong" oracles).
