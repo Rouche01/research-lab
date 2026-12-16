@@ -1,0 +1,77 @@
+# Plan — execution models & a tiny JS host
+
+Origin: Claude chat extract (2026-12-16) on Go / Rust / PHP / JS, AOT vs JIT, and Deno/Bun as host layers around engines.
+
+## Why this lab
+
+Clarify three often-collapsed ideas:
+
+1. **Compiled** — there was a translation step (AOT, bytecode, or JIT).
+2. **Native binary** — the artifact is machine code for an OS/CPU (still usually on an OS, not bare metal).
+3. **Runtime / host** — everything beyond the language engine: I/O, timers, event loop, `fetch`, permissions, tooling.
+
+Deno and Bun are mostly faster *hosts* (Rust/Zig machinery) wrapping existing engines (V8 / JavaScriptCore), not AOT compilers for JavaScript.
+
+## Pet project A — benchmark the same program across execution models
+
+**Goal:** Feel wall-clock, startup, JIT warm-up, and packaging size on one CPU-bound kernel.
+
+**Kernel ideas (pick one):** naive `fib(40)`, prime sieve, or n-body. Implement in Go, Rust, JavaScript, Python.
+
+| Step | What | Why |
+|---|---|---|
+| 1 | Same kernel in each language; time with `hyperfine` — Rust/Go binaries + Node, Bun, Deno, CPython (± PyPy) | Steady-state ranking |
+| 2 | Separate “hello world” timing | Startup cost of runtimes vs native |
+| 3 | `node --jitless` vs normal Node | What the JIT buys on hot loops |
+| 4 | `node --trace-opt --trace-deopt` | Watch optimize / throw away |
+| 5 | Intentional deopt: hot numeric calls, then one string arg | Timing + trace gap |
+| 6 | `node --print-bytecode --print-bytecode-filter=…` | What Ignition runs |
+| 7 | `bun build --compile` / `deno compile` vs Go binary | Single file ≠ AOT; size carries a runtime |
+
+**Small path:** steps 1, 3, and 5 only.
+
+**Extension:** plot time vs input size — short runs favor AOT; long runs let JIT close the gap.
+
+**Expect:** Rust/Go ahead on raw speed; warm JS closer than folklore; `--jitless`/CPython much slower on hot loops; compiled JS executables much larger than Go.
+
+Scratch layout suggestion: `scratch/bench/{go,rust,js,python}/` + a short results note under `notes/` once numbers exist.
+
+## Pet project B — mini Deno: Rust wrapping V8
+
+**Goal:** See the engine/runtime boundary by building the host yourself. V8 gives the language; you add `console.log`, files, timers, event loop.
+
+| Step | What | Learning |
+|---|---|---|
+| 1 | `v8` crate: platform → isolate → context → eval `"1 + 2"` | Engine alone |
+| 2 | Expose `console.log` from Rust onto the global object | Core “runtime” move |
+| 3 | Sync op e.g. `readFile(path)` | Host → JS binding |
+| 4 | Async: `setTimeout` or async read — Promise to JS, work on tokio, resolve from your loop | Hardest, most educational |
+| 5 | Load a script file + ES module resolution | Real host plumbing |
+| 6 | Stretch: `--allow-read`-style permissions, or `fetch` | Why Deno feels different |
+
+**Practical path:** steps 1–2 on raw `v8`, then consider `deno_core` for loop/modules. Deno’s “Roll your own JavaScript runtime” post is the map.
+
+**Pair with A:** run the same `fib` kernel on your host vs Node — similar numbers → hosts differ in surroundings, not the engine.
+
+**Expect:** friction on first V8 download, handle scopes, and lifetimes; worth it even with limited Rust.
+
+Scratch layout suggestion: `scratch/mini-runtime/` (crate root).
+
+## Order of attack
+
+1. Project A small path (1 / 3 / 5) — cheap empiricism, no Rust required.
+2. Project B steps 1–2 — feel the host boundary.
+3. Finish A packaging step (7) and B async step (4) when curiosity holds.
+
+## Success criteria
+
+- Can explain in one paragraph why Bun/Deno are not “AOT JS.”
+- Have at least one table: wall time + binary/artifact size across targets.
+- Have a host that can eval a string and print via a Rust-backed `console.log`.
+- Optional: one intentional deopt captured in a trace snippet under `notes/`.
+
+## Out of scope (for now)
+
+- Writing a JS engine (parser/JIT) from scratch.
+- Competing with Deno/Bun as a product.
+- Formal paper claims — this stays a lab / blog-grain thread.
