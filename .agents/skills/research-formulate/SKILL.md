@@ -12,6 +12,8 @@ description: >-
 
 Sharpen the question. Do not search. Do not build the mapping — that is `research-think`.
 
+If the folder is a hands-on bench (has `plan.md`, no `Core question / thesis`), do not force the thread shape — ask which kind of work this is first.
+
 ## Steps
 
 1. Read the lab index at repo root `README.md`, then the candidate thread `README.md` (and `notes/` titles if present).
@@ -21,7 +23,7 @@ Sharpen the question. Do not search. Do not build the mapping — that is `resea
 5. Append today's date heading to `log.md` if missing, then one or two bullets. Never edit old log entries.
 6. Stop. Offer `research-think` next (mapping) or `research-deep` only if the user wants a novelty check before thinking.
 
-No web search, no `perplexity-search`, no `refs.md` edits.
+No web search, no `refs.md` edits.
 
 ## Output
 

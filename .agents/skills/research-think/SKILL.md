@@ -12,17 +12,19 @@ description: >-
 
 Work the mapping. Do not search. If `Core question / thesis` is empty, stop and run `research-formulate` first.
 
+If the folder is a hands-on bench (has `plan.md`, no `Core question / thesis`), do not force the thread shape — ask which kind of work this is first.
+
 ## Steps
 
 1. Read the thread `README.md`, `log.md` tail, and existing `notes/` (prefer a condensed note over the full trail if both exist).
 2. Fill the output template. Analogues must be the same shape in a different room, not name-dropping. Honest scope says what is *not* new and what the synthesis actually is.
 3. Rewrite the snapshot as current state: `Core question / thesis`, `Open threads`, optional `Related threads` (link, do not merge). No diary entries.
-4. Put the durable mapping in `notes/`: update the condensed note if there is one; otherwise append to `notes/research-thread.md` or create a named note. Do not dump the mapping into `log.md` or `refs.md`.
+4. Put the durable mapping in `notes/`: update the condensed note if there is one; otherwise append to `notes/research-thread.md` or create a named note. Do not dump the mapping into `log.md` or `refs.md`. If the folder has no `notes/` and the mapping is short, keeping it in the snapshot is fine — ask before creating a new folder.
 5. Append today's date heading to `log.md` if missing, then one or two bullets on what shifted. Never edit old log entries.
-6. Diagram only when the mapping is visual (basis/coefficient, two exits). Keep the record in markdown; do not substitute a figure for the table. Follow the visualize skill if drawing in-transcript.
+6. Diagram only when the mapping is visual (basis/coefficient, two exits). Keep the record in markdown; do not substitute a figure for the table.
 7. Stop. Offer `research-deep` to check novelty, or `research-formulate` if the hinge moved.
 
-No web search, no `perplexity-search`, no `refs.md` edits.
+No web search, no `refs.md` edits.
 
 ## Output
 

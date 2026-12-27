@@ -1,7 +1,7 @@
 ---
 name: research-deep
 description: >-
-  Checks a research-lab claim against prior art via perplexity-search. Appends
+  Checks a research-lab claim against prior art via web search. Appends
   refs.md with a supports/overlaps/contradicts/analogue verdict per source,
   then updates honest scope on the snapshot. Use when checking novelty, prior
   art, "is this just restating X", or gathering sources. Do not use for
@@ -12,10 +12,12 @@ description: >-
 
 Literature against the claim, not instead of it. If `Core question / thesis` is empty, stop and run `research-formulate`. Prefer a mapping from `research-think` so queries have something to test.
 
+If the folder is a hands-on bench (has `plan.md`, no `Core question / thesis`), do not force the thread shape — ask which kind of work this is first.
+
 ## Steps
 
 1. Read the thread `README.md`, condensed `notes/` if any, and existing `refs.md`. Search only claims already on the table.
-2. Call **perplexity-search** (`perplexity_search_web`, model `sonar`). Discover the tool schema first. Report `MCPs used: perplexity-search`. On failure: **Failed:** perplexity-search — do not invent citations.
+2. Call **`web_search`** (pi-web-access; auto route uses keyless Exa/DuckDuckGo). Use `workflow: "none"` for raw results with no extra summary-model call. Use **`source_check`** when a verdict needs cited passages, and `fetch_content` on sources worth reading in full. On failure: **Failed:** web-search — reason; do not invent citations.
 3. Query the claim, not the topic. Bad: “papers on FEP.” Good: “basis vs coefficient / two-exit minimization vs predictive coding / Hamming logical vs psychological novelty.”
 4. Each source earns one verdict: **supports** | **overlaps** | **contradicts** | **analogue only**. Drop anything that only shares vocabulary. Do not dump a paper list.
 5. Append surviving sources to `refs.md` in this lab’s informal style (see example). Full citation only if the thread is graduating to a paper.
@@ -23,7 +25,7 @@ Literature against the claim, not instead of it. If `Core question / thesis` is 
 7. Append `log.md` (today’s heading if missing, one or two bullets). Never rewrite history.
 8. Stop. Offer `research-think` if the mapping needs a rewrite, or `research-formulate` if the hinge moved.
 
-Do not write the argument into `refs.md`. Notion is not the lab of record.
+Do not write the argument into `refs.md`.
 
 ## Output
 
