@@ -1,0 +1,94 @@
+{
+  "machine": "arm64 / Darwin 25.5.0",
+  "python": "3.14.5",
+  "kernel": "sieve",
+  "n": 5000000,
+  "runs": 3,
+  "warmup": 1,
+  "targets": {
+    "rust": {
+      "cmd": "/Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/rust/target/release/sieve 5000000",
+      "median_s": 0.0105,
+      "min_s": 0.0102,
+      "max_s": 0.0182,
+      "times_s": [
+        0.0102,
+        0.0105,
+        0.0182
+      ],
+      "output": "348513"
+    },
+    "go": {
+      "cmd": "/Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/go/sieve 5000000",
+      "median_s": 0.015,
+      "min_s": 0.0142,
+      "max_s": 0.0164,
+      "times_s": [
+        0.0164,
+        0.015,
+        0.0142
+      ],
+      "output": "348513"
+    },
+    "node": {
+      "cmd": "/Users/richardemate/Library/Application Support/Zed/node/node-v24.22.1-darwin-arm64/bin/node /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/js/sieve.js 5000000",
+      "median_s": 0.0524,
+      "min_s": 0.0524,
+      "max_s": 0.0534,
+      "times_s": [
+        0.0524,
+        0.0534,
+        0.0524
+      ],
+      "output": "348513"
+    },
+    "node --jitless": {
+      "cmd": "/Users/richardemate/Library/Application Support/Zed/node/node-v24.22.1-darwin-arm64/bin/node --jitless /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/js/sieve.js 5000000",
+      "median_s": 0.2856,
+      "min_s": 0.2805,
+      "max_s": 0.291,
+      "times_s": [
+        0.291,
+        0.2856,
+        0.2805
+      ],
+      "output": "348513"
+    },
+    "cpython": {
+      "cmd": "/opt/homebrew/opt/python@3.14/bin/python3.14 /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/py/sieve.py 5000000",
+      "median_s": 0.5665,
+      "min_s": 0.5355,
+      "max_s": 0.5772,
+      "times_s": [
+        0.5772,
+        0.5355,
+        0.5665
+      ],
+      "output": "348513"
+    },
+    "bun": {
+      "cmd": "/opt/homebrew/bin/bun /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/js/sieve.js 5000000",
+      "median_s": 0.0251,
+      "min_s": 0.025,
+      "max_s": 0.0268,
+      "times_s": [
+        0.025,
+        0.0251,
+        0.0268
+      ],
+      "output": "348513"
+    },
+    "deno": {
+      "cmd": "/opt/homebrew/bin/deno run /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/js/sieve.js 5000000",
+      "median_s": 0.0423,
+      "min_s": 0.04,
+      "max_s": 0.0426,
+      "times_s": [
+        0.0426,
+        0.0423,
+        0.04
+      ],
+      "output": "348513"
+    }
+  }
+}

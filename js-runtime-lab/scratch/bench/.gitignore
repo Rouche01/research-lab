@@ -2,6 +2,7 @@
 rust/target/
 go/fib
 go/hello
+go/sieve
 step7/
 
 # Python

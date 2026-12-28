@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Step 1/3 benchmark harness: naive fib(n) across targets, no external deps.
+"""Benchmark harness: CPU-bound kernels (fib / sieve) across targets, no external deps.
 
 Usage:
-  python3 scratch/bench/run.py --n 35 --runs 5 --warmup 1 --json scratch/bench/results-step1-3.json
+  python3 scratch/bench/run.py --kernel fib --n 35 --runs 5 --warmup 1 --json scratch/bench/results-step1-3.json
+  python3 scratch/bench/run.py --kernel sieve --n 5000000 --runs 3 --warmup 1 --json scratch/bench/results-sieve.json
 
 Builds Rust (cargo --release) and Go once, then times each command with
 time.perf_counter via subprocess. Reports median per target.
@@ -21,25 +22,44 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
+KERNELS = {
+    "fib": {
+        "default_n": 35,
+        "rust_bin": "fib",
+        "go_src": "main.go",
+        "js": "fib.js",
+        "py": "fib.py",
+    },
+    "sieve": {
+        "default_n": 5_000_000,
+        "rust_bin": "sieve",
+        "go_src": "sieve.go",
+        "js": "sieve.js",
+        "py": "sieve.py",
+    },
+}
+
 
 def sh(cmd: list[str], cwd: Path | None = None) -> None:
     subprocess.run(cmd, cwd=cwd, check=True, capture_output=True)
 
 
-def build() -> dict[str, Path]:
+def build(kernel: str) -> dict[str, Path]:
+    spec = KERNELS[kernel]
     bins: dict[str, Path] = {}
 
     rust_dir = HERE / "rust"
-    if not (rust_dir / "target" / "release" / "fib").exists():
-        print("[build] cargo build --release ...", file=sys.stderr)
-        sh(["cargo", "build", "--release"], cwd=rust_dir)
-    bins["rust"] = rust_dir / "target" / "release" / "fib"
+    rust_bin = rust_dir / "target" / "release" / spec["rust_bin"]
+    if not rust_bin.exists():
+        print(f"[build] cargo build --release --bin {spec['rust_bin']} ...", file=sys.stderr)
+        sh(["cargo", "build", "--release", "--bin", spec["rust_bin"]], cwd=rust_dir)
+    bins["rust"] = rust_bin
 
     go_dir = HERE / "go"
-    go_bin = go_dir / "fib"
+    go_bin = go_dir / kernel
     if not go_bin.exists():
-        print("[build] go build ...", file=sys.stderr)
-        sh(["go", "build", "-o", str(go_bin), "main.go"], cwd=go_dir)
+        print(f"[build] go build {spec['go_src']} ...", file=sys.stderr)
+        sh(["go", "build", "-o", str(go_bin), spec["go_src"]], cwd=go_dir)
     bins["go"] = go_bin
     return bins
 
@@ -69,25 +89,31 @@ def time_cmd(cmd: list[str], n: int, runs: int, warmup: int) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--n", type=int, default=35)
+    ap.add_argument("--kernel", choices=sorted(KERNELS), default="fib")
+    ap.add_argument("--n", type=int, default=None)
     ap.add_argument("--runs", type=int, default=5)
     ap.add_argument("--warmup", type=int, default=1)
     ap.add_argument("--json", type=Path, default=None)
     args = ap.parse_args()
+    spec = KERNELS[args.kernel]
+    if args.n is None:
+        args.n = spec["default_n"]
 
-    bins = build()
+    bins = build(args.kernel)
     node = shutil.which("node") or "node"
+    js_file = str(HERE / "js" / spec["js"])
+    py_file = str(HERE / "py" / spec["py"])
     targets = {
         "rust": [str(bins["rust"])],
         "go": [str(bins["go"])],
-        "node": [node, str(HERE / "js" / "fib.js")],
-        "node --jitless": [node, "--jitless", str(HERE / "js" / "fib.js")],
-        "cpython": [sys.executable, str(HERE / "py" / "fib.py")],
+        "node": [node, js_file],
+        "node --jitless": [node, "--jitless", js_file],
+        "cpython": [sys.executable, py_file],
     }
     for optional, cmd in (
-        ("bun", lambda p: [p, str(HERE / "js" / "fib.js")]),
-        ("deno", lambda p: [p, "run", str(HERE / "js" / "fib.js")]),
-        ("pypy3", lambda p: [p, str(HERE / "py" / "fib.py")]),
+        ("bun", lambda p: [p, js_file]),
+        ("deno", lambda p: [p, "run", js_file]),
+        ("pypy3", lambda p: [p, py_file]),
     ):
         path = shutil.which(optional)
         if path:
@@ -96,6 +122,7 @@ def main() -> None:
     results = {
         "machine": f"{platform.machine()} / {platform.system()} {platform.release()}",
         "python": platform.python_version(),
+        "kernel": args.kernel,
         "n": args.n,
         "runs": args.runs,
         "warmup": args.warmup,

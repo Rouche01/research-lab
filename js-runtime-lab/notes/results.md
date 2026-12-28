@@ -119,3 +119,24 @@ Each binary run with `35` printed `9227465`.
 Rough `time` with `fib(35)` (includes startup): bun-fib 0.06 s, deno-fib 0.10 s, go-fib 0.03 s.
 Confirms the plan's point: **single file ≠ AOT** — the compiled JS executables are 30×+ larger than
 the Go binary because each carries an engine + host; the Go binary is native code.
+
+## Extra kernel — prime sieve (cross-check)
+
+Run: 2026-12-28. Kernel: sieve of Eratosthenes up to `n = 5,000,000`, count = `348513` in every
+language (plain nested marking loops, same algorithm; `bytearray` for Python, `Uint8Array` for JS).
+Command: `python3 scratch/bench/run.py --kernel sieve --n 5000000 --runs 3 --warmup 1 --json scratch/bench/results-sieve.json`.
+
+| Target | Total wall time | Compute ≈ total − startup | Notes |
+|---|---:|---:|---|
+| Rust | 0.011 s | ~7 ms | |
+| Go | 0.015 s | ~10 ms | |
+| Bun | 0.025 s | ~14 ms | ~1.3× Node compute, not 2× |
+| Deno | 0.042 s | ~24 ms | slightly slower compute than Node, still less startup |
+| Node | 0.052 s | ~18 ms | |
+| `node --jitless` | 0.286 s | ~247 ms | JIT buys ~5.5× total (~13× compute) |
+| CPython | 0.567 s | ~542 ms | |
+
+Takeaways: JIT still helps clearly on loops/arrays (total 5.5×, compute ~13×), but Node's total
+is now startup-dominated (~34 ms of 52 ms). Bun's ~2× compute lead on `fib` was kernel-specific:
+on the memory/loop sieve it is only ~1.3× Node compute (total ~2× thanks to startup). Native
+(Rust/Go) leads Node compute by ~2.5× here vs ~3.2× on fib.

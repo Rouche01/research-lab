@@ -249,10 +249,35 @@ Links and what we learned running the plan's steps (details in [results.md](./re
 - Step 6 — `--print-bytecode`: done 2026-12-28 — `fib` is 42 bytes of Ignition bytecode (register VM: `LdaSmi`, `TestLessThan`, `JumpIfFalse`, `SubSmi`, `CallUndefinedReceiver1`, `Add`, `Return`); recursive call not inlined — that's left to JIT. Listing in [traces/step6-fib-bytecode.txt](./traces/step6-fib-bytecode.txt).
 - Step 7 — `bun build --compile` / `deno compile` vs Go binary: done 2026-12-28 — Go 2.3 MB; Bun single-file 83 MB; Deno single-file 68 MB; Node needs runtime installed. All three binaries print `9227465`; single file ≠ AOT (runtime bundled inside, 30×+ larger than Go).
 - Project B — mini Rust+V8 host: *(not yet)*
+- Extra kernel — prime sieve (n=5,000,000, cross-check): done 2026-12-28 — Rust 0.011 s, Go 0.015 s, Bun 0.025 s, Deno 0.042 s, Node 0.052 s, `node --jitless` 0.286 s, CPython 0.567 s (all output 348513). See [results.md](./results.md).
+
+### Kernel 1 vs kernel 2 — what each stresses
+
+`fib(35)` and `sieve(5,000,000)` are deliberately opposite halves of a program.
+
+| | **fib(35)** (kernel 1) | **sieve, n = 5M** (kernel 2) |
+|---|---|---|
+| Shape | Deep **recursion**, two calls per step | **Loops** only — no recursion, no real calls |
+| Work | Tens of millions of function calls, pure arithmetic | ~25M array reads/writes + branches over a 5 MB byte array |
+| Memory | Almost none (numbers only) | **Memory-bound**: allocate and fill a 5M-element array |
+| Stresses | Call overhead, stack frames, type feedback, inlining/specialization | Loop optimization, array element access, bounds checks, cache/memory bandwidth |
+| JIT win | Huge — every cold call pays interpreter dispatch (7.4× total) | Still big but different: 5.5× total, ~13× compute |
+| Startup share | Node: 34 of 124 ms (~28%) | Node: 34 of 52 ms (~65%) — startup dominates |
+
+What the contrast exposed:
+
+- **Bun's ~2× lead was kernel-specific** — ~1.3× Node compute on sieve (JSC likes call-heavy recursion).
+- **Native vs JS compute lead narrows** — ~3.2× on fib → ~2.5× on sieve.
+- **CPython does relatively worse on loops/arrays** — ~30× slower than Node compute on sieve vs ~11× on fib.
+- **Deno stays Node-like on compute in both** — confirms its advantage is host startup, not engine speed.
+- **Native binaries barely care** — Rust 11 ms / Go 15 ms on sieve; same order as fib.
+
+One-line summary: **fib tests the cost of function calls; sieve tests the cost of loops and arrays.**
+Still untested: floating point + allocations (n-body), object/property-heavy JS (hidden classes, ICs).
 
 ### Findings so far (distilled, 2026-12-28)
 
-Naive `fib(35)`, Apple M1 Pro; raw numbers in [results.md](./results.md).
+Naive `fib(35)` and sieve (n = 5,000,000), Apple M1 Pro; raw numbers in [results.md](./results.md).
 
 1. **JIT vs interpreter is the big lever on call-heavy numeric code.** Node 0.122 s vs
    `node --jitless` 0.907 s (~7.4×); subtract startup and the compute gap vs CPython is ~11×
@@ -268,12 +293,18 @@ Naive `fib(35)`, Apple M1 Pro; raw numbers in [results.md](./results.md).
    Number or Oddball") for ~0.04 ms; the hot loop stayed fast (phase2/phase1 ≈ 0.99) because
    `run`'s TurboFan OSR code was untouched. A visible deopt cliff needs the bad type at the hot
    call site, or repeated deopt/reopt.
-7. **Host choice matters inside the JS family too.** On the same kernel: Bun 0.059 s and ~11 ms
-   startup vs Deno 0.116 s / ~18 ms vs Node 0.124 s / ~34 ms — Bun (JSC) is ~2× faster than Node
-   on both, Deno's Rust host halves Node's startup but compute matches Node. And single-file JS
+7. **Host choice matters inside the JS family too — but kernel-specific.** On fib(35): Bun 0.059 s
+   and ~11 ms startup vs Deno 0.116 s / ~18 ms vs Node 0.124 s / ~34 ms — Bun (JSC) is ~2× faster
+   than Node on both, Deno's Rust host halves Node's startup but compute matches Node. On the
+   memory/loop sieve: Bun ≈ 1.3× Node compute (total ~2× via startup), Deno slightly slower
+   compute than Node, native (Rust/Go) ~2.5× Node compute vs ~3.2× on fib. And single-file JS
    executables (`bun build --compile` 83 MB, `deno compile` 68 MB) are 30×+ bigger than a Go
    binary (2.3 MB) — they bundle the engine + host; single file ≠ AOT (step 7).
-8. **Caveats:** one kernel (call-heavy, no memory/floats), one machine, PyPy not measured yet;
+8. **Second kernel (sieve) narrows the story.** JIT still wins big over `--jitless` (total ~5.5×;
+   Node's total is now startup-dominated: ~34 ms of 52 ms); Bun's ~2× compute lead on `fib` was
+   kernel-specific, and native-vs-JS lead narrows to ~2.5× compute. Always check one call-heavy
+   and one memory/loop kernel before generalizing.
+9. **Caveats:** two kernels (both small/unoptimized loops), one machine, PyPy not measured yet;
    step 4 trace is partial.
 
 ## 5. Misconceptions corrected
