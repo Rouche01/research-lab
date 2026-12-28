@@ -1,0 +1,43 @@
+{
+  "machine": "arm64 / Darwin 25.5.0",
+  "python": "3.14.5",
+  "runs": 10,
+  "warmup": 2,
+  "targets": {
+    "rust": {
+      "cmd": "/Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/rust/target/release/hello",
+      "median_ms": 3.96,
+      "min_ms": 3.29,
+      "max_ms": 4.51,
+      "output": "hello"
+    },
+    "go": {
+      "cmd": "/Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/go/hello",
+      "median_ms": 5.09,
+      "min_ms": 4.42,
+      "max_ms": 6.16,
+      "output": "hello"
+    },
+    "node": {
+      "cmd": "/Users/richardemate/Library/Application Support/Zed/node/node-v24.22.1-darwin-arm64/bin/node /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/js/hello.js",
+      "median_ms": 34.04,
+      "min_ms": 32.38,
+      "max_ms": 35.55,
+      "output": "hello"
+    },
+    "node --jitless": {
+      "cmd": "/Users/richardemate/Library/Application Support/Zed/node/node-v24.22.1-darwin-arm64/bin/node --jitless /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/js/hello.js",
+      "median_ms": 36.94,
+      "min_ms": 35.4,
+      "max_ms": 39.33,
+      "output": "hello"
+    },
+    "cpython": {
+      "cmd": "/opt/homebrew/opt/python@3.14/bin/python3.14 /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/py/hello.py",
+      "median_ms": 23.85,
+      "min_ms": 21.78,
+      "max_ms": 28.17,
+      "output": "hello"
+    }
+  }
+}
