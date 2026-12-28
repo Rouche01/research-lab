@@ -1,0 +1,12 @@
+# Build artifacts — regenerate with `python3 scratch/bench/run.py`
+rust/target/
+go/fib
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets
+.env
+.env.*

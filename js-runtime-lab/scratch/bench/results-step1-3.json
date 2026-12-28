@@ -1,0 +1,69 @@
+{
+  "machine": "arm64 / Darwin 25.5.0",
+  "python": "3.14.5",
+  "n": 35,
+  "runs": 3,
+  "warmup": 1,
+  "targets": {
+    "rust": {
+      "cmd": "/Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/rust/target/release/fib 35",
+      "median_s": 0.0314,
+      "min_s": 0.0312,
+      "max_s": 0.0355,
+      "times_s": [
+        0.0355,
+        0.0314,
+        0.0312
+      ],
+      "output": "9227465"
+    },
+    "go": {
+      "cmd": "/Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/go/fib 35",
+      "median_s": 0.0367,
+      "min_s": 0.0362,
+      "max_s": 0.0398,
+      "times_s": [
+        0.0398,
+        0.0362,
+        0.0367
+      ],
+      "output": "9227465"
+    },
+    "node": {
+      "cmd": "/Users/richardemate/Library/Application Support/Zed/node/node-v24.22.1-darwin-arm64/bin/node /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/js/fib.js 35",
+      "median_s": 0.1217,
+      "min_s": 0.1212,
+      "max_s": 0.1238,
+      "times_s": [
+        0.1217,
+        0.1238,
+        0.1212
+      ],
+      "output": "9227465"
+    },
+    "node --jitless": {
+      "cmd": "/Users/richardemate/Library/Application Support/Zed/node/node-v24.22.1-darwin-arm64/bin/node --jitless /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/js/fib.js 35",
+      "median_s": 0.9068,
+      "min_s": 0.9057,
+      "max_s": 0.9175,
+      "times_s": [
+        0.9175,
+        0.9068,
+        0.9057
+      ],
+      "output": "9227465"
+    },
+    "cpython": {
+      "cmd": "/opt/homebrew/opt/python@3.14/bin/python3.14 /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/py/fib.py 35",
+      "median_s": 1.0218,
+      "min_s": 1.0194,
+      "max_s": 1.0312,
+      "times_s": [
+        1.0312,
+        1.0218,
+        1.0194
+      ],
+      "output": "9227465"
+    }
+  }
+}

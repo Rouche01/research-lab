@@ -22,3 +22,10 @@
 - Q&A added: Rosetta-style binary translation is a bridge, not a multi-arch default — wrong problem when source exists; same-OS/platform-owner/time-boxed (Apple limits Rosetta from macOS 28).
 - Q&A added: pure-Rust JS engines (Boa/Nova/quickjs-pure, Ladybird LibJS Rust+JIT) — GC/JIT are the hard parts; Boa chosen for embedding/security/startup, no JIT; corrected "nobody shipped" (Cranelift prototypes exist; Ladybird JIT Oct 2026).
 - Added Project C to [plan.md](./plan.md): pure-Rust stack — own Rust host + embedded Boa + Cranelift JIT tier for hot paths (steps 0–7 incl. spike, host, interpreter baseline, JIT path decision, restricted numeric tier, traces, measurement, stretch); updated README open threads/start-here and success criteria.
+
+## 2026-12-28
+
+- Project A small path started: `scratch/bench/{rust,go,js,py}` naive `fib(35)` kernel + `scratch/bench/run.py` stdlib timing harness (hyperfine/bun/deno/pypy3 still missing).
+- Step 1: Rust 0.031 s, Go 0.037 s, Node 0.122 s, CPython 1.022 s (median of 3, includes startup). Step 3: Node 0.122 s vs `--jitless` 0.907 s — JIT ~7.4× on this kernel, jitless lands next to CPython.
+- Step 5: intentional deopt via `scratch/bench/js/deopt.js`; trace confirms `add` Maglev deopt (`not a Number or Oddball`) but phase2/phase1 ≈ 0.99 — one off-path string call costs ~0.04 ms and does not slow the hot loop (caller `run` stayed TurboFan OSR). Recorded in [notes/results.md](./notes/results.md) + study-guide §4; trace in `scratch/bench/deopt-trace.txt`.
+- Study-guide §4 gained a "Kernel choice — why naive `fib(35)`?" note (CPU-bound/pure, deterministic, recursion stresses JIT, sized for CPython, limits: no memory/float coverage).

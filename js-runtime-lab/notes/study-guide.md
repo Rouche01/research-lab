@@ -123,6 +123,7 @@ So there are four portability answers:
 - **Ignition** — V8's bytecode interpreter.
 - **Deopt (deoptimization)** — a JIT abandons optimized machine code when an assumption from profiling breaks (e.g. an argument that was always a number becomes a string) and falls back to bytecode/interpreter, reconstructing the state. The code may re-optimize later with wider assumptions; a deopt is why one cold call on a hot path can show a sudden slowdown.
   - *In plain words:* the JIT took a shortcut based on what it had seen, reality changed, so it throws the shortcut away and goes back to the slow safe path — like a cashier who assumes everything is £1, then has to start scanning prices again when a £5 item shows up.
+- **Kernel (benchmark kernel)** — the shared hot workload you repeat and time to compare implementations (here naive `fib(35)`, same code in every language). From numerical computing's "inner routine". Not an OS kernel, not a compiler kernel language. "Workload" is a fine synonym.
 - **Self-hosting** — the compiler for language X is written in X, so it compiles its own source. Needs a seed (stage0) binary from somewhere to break the circle; then each new build compiles itself. Proves the language can express a real program; costs bootstrap trust (a prebuilt blob) and reproducibility work.
   - *In plain words:* the compiler is written in the language it compiles (Rust in Rust, Blood in Blood) — like a dictionary written using the language it defines. You need a starter binary to break the egg-and-chicken circle.
 - **JITless** — V8 with JIT disabled (`--jitless`); same JS, no optimized tiers.
@@ -224,11 +225,27 @@ Ladybird Oct 2026 post.
 
 Links and what we learned running the plan's steps (details in [results.md](./results.md)).
 
-- Step 1 — cross-target kernel timing: *(not yet)*
+### Benchmark kernel choice — why naive `fib(35)`?
+
+- **CPU-bound and pure** — arithmetic + function calls only; no files, network, randomness or
+  allocation, so the clock measures CPU/interpreter/JIT work, not I/O noise.
+- **Deterministic** — every language prints the same `9227465`, a built-in correctness check.
+- **Recursion stresses what a JIT optimizes** — every call exercises call overhead, type feedback,
+  inline caches and the optimizer's ability to compile/inline a recursive function. That is why
+  `node --jitless` vs Node shows a big gap (7.4×); a plain loop would show a smaller, less
+  informative difference.
+- **Sized for the harness** — `fib(35)` ≈ 1 s in CPython (slowest target), so a run takes seconds;
+  bigger (`fib(40)`) blows up exponentially. Compute dominates startup for native binaries, but
+  Node's 0.122 s still includes ~40 ms engine startup (step 2 separates it).
+- **Fairness** — ~10 lines of the same algorithm per language, no library tricks.
+- **Limits** — call-heavy, no-memory workload. It does *not* test memory-bound work (prime sieve)
+  or floating point (n-body); treat it as a first canary, not a universal language ranking.
+
+- Step 1 — cross-target kernel timing: done 2026-12-28, naive `fib(35)` — Rust 0.031 s, Go 0.037 s, Node 0.122 s, CPython 1.022 s (Bun/Deno/PyPy missing). See [results.md](./results.md).
 - Step 2 — hello-world startup: *(not yet)*
-- Step 3 — `node --jitless` vs normal Node: *(not yet)*
-- Step 4 — `--trace-opt --trace-deopt`: *(not yet)*
-- Step 5 — intentional deopt: *(not yet)*
+- Step 3 — `node --jitless` vs normal Node: done 2026-12-28 — Node 0.122 s vs `--jitless` 0.907 s (JIT ~7.4× on this kernel; jitless ≈ CPython's 1.022 s).
+- Step 4 — `--trace-opt --trace-deopt`: partial — captured in the step 5 trace (`add` Maglev deopt, `run` TurboFan OSR).
+- Step 5 — intentional deopt: done 2026-12-28 — one off-path string call deopts `add` (0.04 ms) but phase2/phase1 ≈ 0.99 (no lasting slowdown; hot loop's code not invalidated). See [results.md](./results.md) + `scratch/bench/deopt-trace.txt`.
 - Step 6 — `--print-bytecode`: *(not yet)*
 - Step 7 — `bun build --compile` / `deno compile` vs Go binary: *(not yet)*
 - Project B — mini Rust+V8 host: *(not yet)*
