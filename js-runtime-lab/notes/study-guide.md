@@ -242,13 +242,34 @@ Links and what we learned running the plan's steps (details in [results.md](./re
   or floating point (n-body); treat it as a first canary, not a universal language ranking.
 
 - Step 1 — cross-target kernel timing: done 2026-12-28, naive `fib(35)` — Rust 0.031 s, Go 0.037 s, Node 0.122 s, CPython 1.022 s (Bun/Deno/PyPy missing). See [results.md](./results.md).
-- Step 2 — hello-world startup: *(not yet)*
+- Step 2 — hello-world startup: done 2026-12-28 — Rust 3.96 ms, Go 5.09 ms, CPython 23.85 ms, Node 34.04 ms, `node --jitless` 36.94 ms. Subtracting startup from step 1: Node compute ≈ 88 ms, CPython ≈ 998 ms, Rust ≈ 27 ms, Go ≈ 32 ms. See [results.md](./results.md).
 - Step 3 — `node --jitless` vs normal Node: done 2026-12-28 — Node 0.122 s vs `--jitless` 0.907 s (JIT ~7.4× on this kernel; jitless ≈ CPython's 1.022 s).
 - Step 4 — `--trace-opt --trace-deopt`: partial — captured in the step 5 trace (`add` Maglev deopt, `run` TurboFan OSR).
 - Step 5 — intentional deopt: done 2026-12-28 — one off-path string call deopts `add` (0.04 ms) but phase2/phase1 ≈ 0.99 (no lasting slowdown; hot loop's code not invalidated). See [results.md](./results.md) + `scratch/bench/deopt-trace.txt`.
-- Step 6 — `--print-bytecode`: *(not yet)*
+- Step 6 — `--print-bytecode`: done 2026-12-28 — `fib` is 42 bytes of Ignition bytecode (register VM: `LdaSmi`, `TestLessThan`, `JumpIfFalse`, `SubSmi`, `CallUndefinedReceiver1`, `Add`, `Return`); recursive call not inlined — that's left to JIT. Listing in [traces/step6-fib-bytecode.txt](./traces/step6-fib-bytecode.txt).
 - Step 7 — `bun build --compile` / `deno compile` vs Go binary: *(not yet)*
 - Project B — mini Rust+V8 host: *(not yet)*
+
+### Findings so far (distilled, 2026-12-28)
+
+Naive `fib(35)`, Apple M1 Pro; raw numbers in [results.md](./results.md).
+
+1. **JIT vs interpreter is the big lever on call-heavy numeric code.** Node 0.122 s vs
+   `node --jitless` 0.907 s (~7.4×); subtract startup and the compute gap vs CPython is ~11×
+   (Node ≈ 88 ms vs CPython ≈ 998 ms).
+2. **Startup is a separate, real cost.** Native binaries 4–5 ms, CPython ~24 ms, Node ~34 ms —
+   Node startup was ~28% of its fib time. Subtract it before comparing compute.
+3. **`--jitless` ≈ CPython.** 0.907 s vs 1.022 s — without the JIT, V8 is interpreter-class here.
+4. **JIT init is cheap.** `--jitless` startup 36.9 ms vs 34.0 ms → the JIT costs ~3 ms to bring up;
+   its gain is in execution, not startup.
+5. **The bytecode tier does no cleverness.** `fib` is 42 bytes of Ignition bytecode; recursion stays
+   a `CallUndefinedReceiver1`; inlining/optimizing is the JIT's job.
+6. **A single off-path deopt is cheap and local.** `add("x", 1)` deopts `add` (Maglev, "not a
+   Number or Oddball") for ~0.04 ms; the hot loop stayed fast (phase2/phase1 ≈ 0.99) because
+   `run`'s TurboFan OSR code was untouched. A visible deopt cliff needs the bad type at the hot
+   call site, or repeated deopt/reopt.
+7. **Caveats:** one kernel (call-heavy, no memory/floats), one machine, Bun/Deno/PyPy not measured
+   yet; step 4 trace is partial.
 
 ## 5. Misconceptions corrected
 
@@ -257,6 +278,9 @@ Links and what we learned running the plan's steps (details in [results.md](./re
 - "Bytecode means interpreted, machine code means compiled" — bytecode is a compilation target too; V8 compiles JS to bytecode at load.
 - "AOT means no runtime at all" — Go ships a full runtime (scheduler, GC) inside each binary; Rust links std/libc and calls OS syscalls.
 - "One compiled artifact can target several CPU architectures" — a universal binary is a container of per-arch compiled slices, not one machine-code program.
+- "Deopt always means a sudden slowdown" — one off-path deopt cost ~0.04 ms with no lasting effect on the hot loop (step 5); the cliff needs the bad type at the hot call site or repeated deopt.
+- "Turn off the JIT and you still get V8-level speed" — `node --jitless` is 7.4× slower on `fib` and ≈ CPython (steps 1, 3); bytecode alone is interpreter speed.
+- "Bytecode is why JS is fast" — the gain comes from the JIT compiling that bytecode to machine code (step 6 + step 3).
 
 ## 6. Open questions
 

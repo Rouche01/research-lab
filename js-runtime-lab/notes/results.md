@@ -31,9 +31,22 @@ language under `scratch/bench/{rust,go,js,py}/`. Command:
 
 ## Step 2 — hello-world startup
 
-| Target | Time | Notes |
-|---|---|---|
-| | | |
+Run: 2026-12-28, same machine. Smallest possible program (`print("hello")`) per target.
+Command: `python3 scratch/bench/startup.py --runs 10 --warmup 2 --json scratch/bench/results-step2.json`
+(median of 10, wall time including process creation).
+
+| Target | Startup (median) | Notes |
+|---|---:|---|
+| Rust | 3.96 ms | native, static-ish (dynamic libc) |
+| Go | 5.09 ms | native, includes Go runtime init |
+| CPython | 23.85 ms | interpreter startup |
+| Node | 34.04 ms | V8 + Node bootstrap |
+| `node --jitless` | 36.94 ms | JIT init only ~3 ms of Node startup |
+
+**Subtracting startup from step 1 (fib 35):** Node 122 − 34 ≈ 88 ms of compute; CPython
+1022 − 24 ≈ 998 ms; Rust 31 − 4 ≈ 27 ms; Go 37 − 5 ≈ 32 ms. The JIT advantage is still large
+(~11× on Node compute vs CPython), and `--jitless` startup shows V8's JIT costs little to start —
+the 7.4× slowdown is execution, not boot.
 
 ## Step 3 — Node `--jitless` vs normal
 
@@ -66,6 +79,18 @@ loop's own optimized code was not invalidated. The classic visible slowdown need
 flow through the hot call site (or repeated deopt/reopt), not just one off-path call.
 
 Trace saved to: `scratch/bench/deopt-trace.txt`
+
+## Step 6 — `node --print-bytecode` (Ignition bytecode)
+
+Run: 2026-12-28. Command:
+`node --print-bytecode --print-bytecode-filter=fib scratch/bench/js/fib.js 5 > notes/traces/step6-fib-bytecode.txt`
+
+- `fib` compiles to **42 bytes** of Ignition bytecode (register-based VM: `LdaSmi`, `TestLessThan`,
+  `JumpIfFalse`, `SubSmi`, `CallUndefinedReceiver1`, `Add`, `Return`).
+- The recursive call is a `CallUndefinedReceiver1` through the context slot holding `fib` — the
+  bytecode does not inline anything; inlining/optimization is left to the JIT tier (`Maglev`/`TurboFan`).
+- This is the bytecode `node --jitless` runs, and the input the JIT compiles from — the "bytecode is
+  a target" point in action. Full listing: [traces/step6-fib-bytecode.txt](./traces/step6-fib-bytecode.txt).
 
 ## Step 7 — packaging / artifact size
 

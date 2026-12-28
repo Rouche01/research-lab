@@ -1,6 +1,7 @@
-# Build artifacts — regenerate with `python3 scratch/bench/run.py`
+# Build artifacts — regenerate with `python3 scratch/bench/run.py` / `startup.py`
 rust/target/
 go/fib
+go/hello
 
 # Python
 .venv/
