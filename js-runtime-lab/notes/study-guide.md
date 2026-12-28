@@ -221,6 +221,23 @@ engine ships a JIT, but Boa forks and Ladybird do now have working JITs.
 **Evidence / pointer:** Southstar Rust port notes (Oct 2026); Boa discussion #4487; cit-js crate;
 Ladybird Oct 2026 post.
 
+### 2026-12-28 — Why is Boa (pure-Rust engine) so slow on our kernels?
+**Short answer:** It is a generic interpreter with no JIT and no type specialization, so every
+bytecode opcode and every JS call pays full dynamic overhead. `fib(35)` is ~30M calls — Boa does
+full call semantics per call (callee lookup, frame/environment, argument binding, `this`, register
+push/pop, boxed result) with a generic dispatch loop; nothing inlines or specializes numbers.
+`sieve(5M)` pays per-element typed-array access + conversions + bounds checks + partial inline
+caches. CPython 3.14 is faster (1.035 s vs 3.803 s fib; 0.567 vs 1.637 s sieve) thanks to its
+adaptive specializing interpreter, fast C calling protocol and C `bytearray`; V8's Ignition
+(`--jitless`) is ~4–6× faster than Boa, and TurboFan far more. Rust safety abstractions (`JsValue`
+copies, `JsResult` checks, bounds checks) add constant cost; GC is not the issue here. Boa 0.22 is
+an experimental conformance-first engine — NaN-boxing and ICs are recent, no optimizing tiers.
+**Why it matters:** it is the baseline Project C's Cranelift JIT tier must beat; prototype evidence
+(~10× on tight numeric loops) says a restricted numeric JIT can help a lot, but full V8/JSC parity
+needs years of inline caches, fast calls, multi-tier JIT and deopt.
+**Evidence / pointer:** `results.md` Project C step 0 (Boa 3.803 s / 1.637 s, 4.9 ms startup);
+§4 Findings #9.
+
 ## 4. Experiment notes
 
 Links and what we learned running the plan's steps (details in [results.md](./results.md)).
@@ -249,6 +266,7 @@ Links and what we learned running the plan's steps (details in [results.md](./re
 - Step 6 — `--print-bytecode`: done 2026-12-28 — `fib` is 42 bytes of Ignition bytecode (register VM: `LdaSmi`, `TestLessThan`, `JumpIfFalse`, `SubSmi`, `CallUndefinedReceiver1`, `Add`, `Return`); recursive call not inlined — that's left to JIT. Listing in [traces/step6-fib-bytecode.txt](./traces/step6-fib-bytecode.txt).
 - Step 7 — `bun build --compile` / `deno compile` vs Go binary: done 2026-12-28 — Go 2.3 MB; Bun single-file 83 MB; Deno single-file 68 MB; Node needs runtime installed. All three binaries print `9227465`; single file ≠ AOT (runtime bundled inside, 30×+ larger than Go).
 - Project B — mini Rust+V8 host: *(not yet)*
+- Project C step 0 — Boa spike (pure-Rust host, `scratch/pure-rust-host/`): done 2026-12-28 — `boa_engine 0.22.0`, `console.log` via `NativeFunction`; startup 4.9 ms (near native), fib(35) 3.803 s, sieve 5M 1.637 s (outputs correct); binary 8.7 MB. See [results.md](./results.md).
 - Extra kernel — prime sieve (n=5,000,000, cross-check): done 2026-12-28 — Rust 0.011 s, Go 0.015 s, Bun 0.025 s, Deno 0.042 s, Node 0.052 s, `node --jitless` 0.286 s, CPython 0.567 s (all output 348513). See [results.md](./results.md).
 
 ### Kernel 1 vs kernel 2 — what each stresses
@@ -304,8 +322,12 @@ Naive `fib(35)` and sieve (n = 5,000,000), Apple M1 Pro; raw numbers in [results
    Node's total is now startup-dominated: ~34 ms of 52 ms); Bun's ~2× compute lead on `fib` was
    kernel-specific, and native-vs-JS lead narrows to ~2.5× compute. Always check one call-heavy
    and one memory/loop kernel before generalizing.
-9. **Caveats:** two kernels (both small/unoptimized loops), one machine, PyPy not measured yet;
-   step 4 trace is partial.
+9. **Pure-Rust engine = small, fast-starting, slow-computing (Boa 0.22).** Startup 4.9 ms (near
+   Rust/Go), binary 8.7 MB, but fib(35) 3.803 s and sieve 5M 1.637 s — 3.7× / 2.9× slower than
+   CPython, ~31× slower than Node. Embedded engine solves startup; **execution speed is the hard
+   part**, and that is what a Cranelift JIT tier (Project C step 4) must beat.
+10. **Caveats:** two kernels (both small/unoptimized loops), one machine, PyPy not measured yet;
+    step 4 trace is partial.
 
 ## 5. Misconceptions corrected
 
@@ -318,6 +340,7 @@ Naive `fib(35)` and sieve (n = 5,000,000), Apple M1 Pro; raw numbers in [results
 - "Turn off the JIT and you still get V8-level speed" — `node --jitless` is 7.4× slower on `fib` and ≈ CPython (steps 1, 3); bytecode alone is interpreter speed.
 - "Bytecode is why JS is fast" — the gain comes from the JIT compiling that bytecode to machine code (step 6 + step 3).
 - "A single-file executable means AOT native" — `bun build --compile` (83 MB) and `deno compile` (68 MB) bundle the engine + host + your JS; the Go binary is 2.3 MB of native code (step 7).
+- "A Rust JS engine will be fast" — Boa 0.22 (pure Rust, no JIT) is 3.7× slower than CPython and ~31× slower than Node on fib(35), while starting in 4.9 ms (Project C step 0).
 
 ## 6. Open questions
 

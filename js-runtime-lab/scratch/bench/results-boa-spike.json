@@ -1,0 +1,47 @@
+{
+  "machine": "arm64 / Darwin 25.5.0",
+  "engine": "Boa 0.22.0 (pure Rust, interpreter, no JIT)",
+  "hello": {
+    "cmd": "hello",
+    "median_s": 0.0049,
+    "min_s": 0.0044,
+    "max_s": 0.0115,
+    "times_s": [
+      0.0045,
+      0.0059,
+      0.0073,
+      0.0046,
+      0.0047,
+      0.0047,
+      0.0051,
+      0.0115,
+      0.005,
+      0.0044
+    ],
+    "output": "hello"
+  },
+  "fib35": {
+    "cmd": "fib 35",
+    "median_s": 3.8031,
+    "min_s": 3.7993,
+    "max_s": 3.8548,
+    "times_s": [
+      3.7993,
+      3.8548,
+      3.8031
+    ],
+    "output": "9227465"
+  },
+  "sieve5M": {
+    "cmd": "sieve 5000000",
+    "median_s": 1.6372,
+    "min_s": 1.6338,
+    "max_s": 1.6589,
+    "times_s": [
+      1.6372,
+      1.6338,
+      1.6589
+    ],
+    "output": "348513"
+  }
+}

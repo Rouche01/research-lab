@@ -140,3 +140,23 @@ Takeaways: JIT still helps clearly on loops/arrays (total 5.5×, compute ~13×),
 is now startup-dominated (~34 ms of 52 ms). Bun's ~2× compute lead on `fib` was kernel-specific:
 on the memory/loop sieve it is only ~1.3× Node compute (total ~2× thanks to startup). Native
 (Rust/Go) leads Node compute by ~2.5× here vs ~3.2× on fib.
+
+## Project C step 0 — Boa spike (pure-Rust host)
+
+Run: 2026-12-28. Crate `scratch/pure-rust-host/` — `boa_engine 0.22.0` (pure-Rust JS engine,
+interpreter with inline caches, **no JIT**), `console.log` exposed via `NativeFunction`, same two
+kernels. Command: `pure-rust-host {hello|fib 35|sieve 5000000}`; median of 3 (hello: 10), warmup 1.
+JSON: `scratch/bench/results-boa-spike.json`.
+
+| Mode | Boa result | Compare |
+|---|---:|---|
+| hello (startup) | 4.9 ms | near native (Rust 3.6, Go 4.5 ms); CPython 25, Node 34 ms |
+| fib(35) | 3.803 s | **3.7× slower than CPython** (1.035 s), 4.2× slower than `node --jitless` (0.910 s), ~31× slower than Node (0.124 s) |
+| sieve 5M | 1.637 s | 2.9× slower than CPython (0.567 s), 5.7× slower than `node --jitless` (0.286 s), ~31× slower than Node (0.052 s) |
+
+Binary size: **8.7 MB** (engine + Rust std included) — between Go's 2.3 MB and Deno's 68 MB.
+Outputs match (`9227465`, `348513`, `hello`).
+
+Takeaways: Boa is an easy, small, fast-starting pure-Rust host — and a *slow* interpreter at
+compute (much slower than CPython here). Startup is solved by the embedded engine; execution speed
+is the hard part. This is the baseline a Cranelift JIT tier (step 4) would have to beat.
