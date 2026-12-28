@@ -241,13 +241,13 @@ Links and what we learned running the plan's steps (details in [results.md](./re
 - **Limits** — call-heavy, no-memory workload. It does *not* test memory-bound work (prime sieve)
   or floating point (n-body); treat it as a first canary, not a universal language ranking.
 
-- Step 1 — cross-target kernel timing: done 2026-12-28, naive `fib(35)` — Rust 0.031 s, Go 0.037 s, Node 0.122 s, CPython 1.022 s (Bun/Deno/PyPy missing). See [results.md](./results.md).
-- Step 2 — hello-world startup: done 2026-12-28 — Rust 3.96 ms, Go 5.09 ms, CPython 23.85 ms, Node 34.04 ms, `node --jitless` 36.94 ms. Subtracting startup from step 1: Node compute ≈ 88 ms, CPython ≈ 998 ms, Rust ≈ 27 ms, Go ≈ 32 ms. See [results.md](./results.md).
+- Step 1 — cross-target kernel timing: done 2026-12-28 (re-run with Bun/Deno), naive `fib(35)` — Rust 0.032 s, Go 0.037 s, Bun 0.059 s, Deno 0.116 s, Node 0.124 s, CPython 1.035 s (PyPy missing). See [results.md](./results.md).
+- Step 2 — hello-world startup: done 2026-12-28 — Rust 3.59 ms, Go 4.50 ms, Bun 10.97 ms, Deno 17.89 ms, CPython 25.03 ms, Node 34.31 ms, `node --jitless` 38.86 ms. Subtracting startup: Bun compute ≈ 48 ms, Node ≈ 90 ms, Deno ≈ 98 ms, CPython ≈ 1010 ms, Rust ≈ 28 ms, Go ≈ 32 ms. See [results.md](./results.md).
 - Step 3 — `node --jitless` vs normal Node: done 2026-12-28 — Node 0.122 s vs `--jitless` 0.907 s (JIT ~7.4× on this kernel; jitless ≈ CPython's 1.022 s).
 - Step 4 — `--trace-opt --trace-deopt`: partial — captured in the step 5 trace (`add` Maglev deopt, `run` TurboFan OSR).
 - Step 5 — intentional deopt: done 2026-12-28 — one off-path string call deopts `add` (0.04 ms) but phase2/phase1 ≈ 0.99 (no lasting slowdown; hot loop's code not invalidated). See [results.md](./results.md) + `scratch/bench/deopt-trace.txt`.
 - Step 6 — `--print-bytecode`: done 2026-12-28 — `fib` is 42 bytes of Ignition bytecode (register VM: `LdaSmi`, `TestLessThan`, `JumpIfFalse`, `SubSmi`, `CallUndefinedReceiver1`, `Add`, `Return`); recursive call not inlined — that's left to JIT. Listing in [traces/step6-fib-bytecode.txt](./traces/step6-fib-bytecode.txt).
-- Step 7 — `bun build --compile` / `deno compile` vs Go binary: *(not yet)*
+- Step 7 — `bun build --compile` / `deno compile` vs Go binary: done 2026-12-28 — Go 2.3 MB; Bun single-file 83 MB; Deno single-file 68 MB; Node needs runtime installed. All three binaries print `9227465`; single file ≠ AOT (runtime bundled inside, 30×+ larger than Go).
 - Project B — mini Rust+V8 host: *(not yet)*
 
 ### Findings so far (distilled, 2026-12-28)
@@ -268,8 +268,13 @@ Naive `fib(35)`, Apple M1 Pro; raw numbers in [results.md](./results.md).
    Number or Oddball") for ~0.04 ms; the hot loop stayed fast (phase2/phase1 ≈ 0.99) because
    `run`'s TurboFan OSR code was untouched. A visible deopt cliff needs the bad type at the hot
    call site, or repeated deopt/reopt.
-7. **Caveats:** one kernel (call-heavy, no memory/floats), one machine, Bun/Deno/PyPy not measured
-   yet; step 4 trace is partial.
+7. **Host choice matters inside the JS family too.** On the same kernel: Bun 0.059 s and ~11 ms
+   startup vs Deno 0.116 s / ~18 ms vs Node 0.124 s / ~34 ms — Bun (JSC) is ~2× faster than Node
+   on both, Deno's Rust host halves Node's startup but compute matches Node. And single-file JS
+   executables (`bun build --compile` 83 MB, `deno compile` 68 MB) are 30×+ bigger than a Go
+   binary (2.3 MB) — they bundle the engine + host; single file ≠ AOT (step 7).
+8. **Caveats:** one kernel (call-heavy, no memory/floats), one machine, PyPy not measured yet;
+   step 4 trace is partial.
 
 ## 5. Misconceptions corrected
 
@@ -281,6 +286,7 @@ Naive `fib(35)`, Apple M1 Pro; raw numbers in [results.md](./results.md).
 - "Deopt always means a sudden slowdown" — one off-path deopt cost ~0.04 ms with no lasting effect on the hot loop (step 5); the cliff needs the bad type at the hot call site or repeated deopt.
 - "Turn off the JIT and you still get V8-level speed" — `node --jitless` is 7.4× slower on `fib` and ≈ CPython (steps 1, 3); bytecode alone is interpreter speed.
 - "Bytecode is why JS is fast" — the gain comes from the JIT compiling that bytecode to machine code (step 6 + step 3).
+- "A single-file executable means AOT native" — `bun build --compile` (83 MB) and `deno compile` (68 MB) bundle the engine + host + your JS; the Go binary is 2.3 MB of native code (step 7).
 
 ## 6. Open questions
 

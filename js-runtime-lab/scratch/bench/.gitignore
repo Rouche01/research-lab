@@ -2,6 +2,7 @@
 rust/target/
 go/fib
 go/hello
+step7/
 
 # Python
 .venv/

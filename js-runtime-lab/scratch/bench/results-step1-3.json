@@ -7,61 +7,85 @@
   "targets": {
     "rust": {
       "cmd": "/Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/rust/target/release/fib 35",
-      "median_s": 0.0314,
-      "min_s": 0.0312,
-      "max_s": 0.0355,
+      "median_s": 0.0324,
+      "min_s": 0.0317,
+      "max_s": 0.033,
       "times_s": [
-        0.0355,
-        0.0314,
-        0.0312
+        0.033,
+        0.0317,
+        0.0324
       ],
       "output": "9227465"
     },
     "go": {
       "cmd": "/Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/go/fib 35",
-      "median_s": 0.0367,
-      "min_s": 0.0362,
-      "max_s": 0.0398,
+      "median_s": 0.0366,
+      "min_s": 0.0365,
+      "max_s": 0.0374,
       "times_s": [
-        0.0398,
-        0.0362,
-        0.0367
+        0.0374,
+        0.0366,
+        0.0365
       ],
       "output": "9227465"
     },
     "node": {
       "cmd": "/Users/richardemate/Library/Application Support/Zed/node/node-v24.22.1-darwin-arm64/bin/node /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/js/fib.js 35",
-      "median_s": 0.1217,
-      "min_s": 0.1212,
-      "max_s": 0.1238,
+      "median_s": 0.1245,
+      "min_s": 0.1227,
+      "max_s": 0.1278,
       "times_s": [
-        0.1217,
-        0.1238,
-        0.1212
+        0.1227,
+        0.1278,
+        0.1245
       ],
       "output": "9227465"
     },
     "node --jitless": {
       "cmd": "/Users/richardemate/Library/Application Support/Zed/node/node-v24.22.1-darwin-arm64/bin/node --jitless /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/js/fib.js 35",
-      "median_s": 0.9068,
-      "min_s": 0.9057,
-      "max_s": 0.9175,
+      "median_s": 0.9102,
+      "min_s": 0.9082,
+      "max_s": 0.9217,
       "times_s": [
-        0.9175,
-        0.9068,
-        0.9057
+        0.9102,
+        0.9217,
+        0.9082
       ],
       "output": "9227465"
     },
     "cpython": {
       "cmd": "/opt/homebrew/opt/python@3.14/bin/python3.14 /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/py/fib.py 35",
-      "median_s": 1.0218,
-      "min_s": 1.0194,
-      "max_s": 1.0312,
+      "median_s": 1.0353,
+      "min_s": 1.0292,
+      "max_s": 1.0375,
       "times_s": [
-        1.0312,
-        1.0218,
-        1.0194
+        1.0353,
+        1.0375,
+        1.0292
+      ],
+      "output": "9227465"
+    },
+    "bun": {
+      "cmd": "/opt/homebrew/bin/bun /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/js/fib.js 35",
+      "median_s": 0.0588,
+      "min_s": 0.0585,
+      "max_s": 0.0591,
+      "times_s": [
+        0.0591,
+        0.0585,
+        0.0588
+      ],
+      "output": "9227465"
+    },
+    "deno": {
+      "cmd": "/opt/homebrew/bin/deno run /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/js/fib.js 35",
+      "median_s": 0.1158,
+      "min_s": 0.1145,
+      "max_s": 0.1165,
+      "times_s": [
+        0.1165,
+        0.1145,
+        0.1158
       ],
       "output": "9227465"
     }

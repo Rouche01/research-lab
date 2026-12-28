@@ -6,37 +6,51 @@
   "targets": {
     "rust": {
       "cmd": "/Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/rust/target/release/hello",
-      "median_ms": 3.96,
-      "min_ms": 3.29,
-      "max_ms": 4.51,
+      "median_ms": 3.59,
+      "min_ms": 3.04,
+      "max_ms": 5.2,
       "output": "hello"
     },
     "go": {
       "cmd": "/Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/go/hello",
-      "median_ms": 5.09,
-      "min_ms": 4.42,
-      "max_ms": 6.16,
+      "median_ms": 4.5,
+      "min_ms": 4.08,
+      "max_ms": 4.85,
       "output": "hello"
     },
     "node": {
       "cmd": "/Users/richardemate/Library/Application Support/Zed/node/node-v24.22.1-darwin-arm64/bin/node /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/js/hello.js",
-      "median_ms": 34.04,
-      "min_ms": 32.38,
-      "max_ms": 35.55,
+      "median_ms": 34.31,
+      "min_ms": 33.48,
+      "max_ms": 38.33,
       "output": "hello"
     },
     "node --jitless": {
       "cmd": "/Users/richardemate/Library/Application Support/Zed/node/node-v24.22.1-darwin-arm64/bin/node --jitless /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/js/hello.js",
-      "median_ms": 36.94,
-      "min_ms": 35.4,
-      "max_ms": 39.33,
+      "median_ms": 38.86,
+      "min_ms": 36.65,
+      "max_ms": 41.58,
       "output": "hello"
     },
     "cpython": {
       "cmd": "/opt/homebrew/opt/python@3.14/bin/python3.14 /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/py/hello.py",
-      "median_ms": 23.85,
-      "min_ms": 21.78,
-      "max_ms": 28.17,
+      "median_ms": 25.03,
+      "min_ms": 23.35,
+      "max_ms": 27.02,
+      "output": "hello"
+    },
+    "bun": {
+      "cmd": "/opt/homebrew/bin/bun /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/js/hello.js",
+      "median_ms": 10.97,
+      "min_ms": 9.58,
+      "max_ms": 12.0,
+      "output": "hello"
+    },
+    "deno": {
+      "cmd": "/opt/homebrew/bin/deno run /Users/richardemate/Projects/research-lab/js-runtime-lab/scratch/bench/js/hello.js",
+      "median_ms": 17.89,
+      "min_ms": 16.92,
+      "max_ms": 21.46,
       "output": "hello"
     }
   }

@@ -84,6 +84,14 @@ def main() -> None:
         "node --jitless": [node, "--jitless", str(HERE / "js" / "fib.js")],
         "cpython": [sys.executable, str(HERE / "py" / "fib.py")],
     }
+    for optional, cmd in (
+        ("bun", lambda p: [p, str(HERE / "js" / "fib.js")]),
+        ("deno", lambda p: [p, "run", str(HERE / "js" / "fib.js")]),
+        ("pypy3", lambda p: [p, str(HERE / "py" / "fib.py")]),
+    ):
+        path = shutil.which(optional)
+        if path:
+            targets[optional] = cmd(path)
 
     results = {
         "machine": f"{platform.machine()} / {platform.system()} {platform.release()}",

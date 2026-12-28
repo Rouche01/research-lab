@@ -7,7 +7,8 @@ append a new dated block or update with the run date. Raw output files live in `
 
 - Machine: Apple M1 Pro (arm64), 32 GB RAM, macOS 26.5 (Darwin 25.5.0)
 - Toolchains: Go 1.27.4, rustc 1.99.1, Node v24.22.1, Python 3.14.5
-- Missing at start: hyperfine, bun, deno, pypy3
+- Installed later (2026-12-28): Bun 1.4.5, Deno 2.9.10
+- Missing at start: hyperfine, bun, deno, pypy3 (hyperfine, pypy3 still missing)
 
 ## Step 1 — same kernel, all targets
 
@@ -18,13 +19,16 @@ language under `scratch/bench/{rust,go,js,py}/`. Command:
 
 | Target | Wall time (median) | Notes |
 |---|---:|---|
-| Rust | 0.031 s | release, `lto=true`, `codegen-units=1` |
+| Rust | 0.032 s | release, `lto=true`, `codegen-units=1` |
 | Go | 0.037 s | `go build` default |
-| Node | 0.122 s | includes ~40 ms Node startup |
-| Bun | — | not installed |
-| Deno | — | not installed |
-| CPython | 1.022 s | |
+| Node | 0.124 s | includes ~34 ms Node startup |
+| Bun | 0.059 s | ~2.1× faster than Node; JSC + fast runtime |
+| Deno | 0.116 s | about Node on this kernel |
+| CPython | 1.035 s | |
 | PyPy | — | not installed |
+
+Re-run 2026-12-28 with Bun 1.4.5 + Deno 2.9.10 added (`run.py` auto-detects optional targets).
+Same JSON path (`scratch/bench/results-step1-3.json`).
 
 - Kernel time is small relative to Node startup — treat Node's number as compute + startup (step 2
   separates startup). `fib(35)` is fine for the JIT/no-JIT gap but too small to rank Rust vs Go.
@@ -37,16 +41,20 @@ Command: `python3 scratch/bench/startup.py --runs 10 --warmup 2 --json scratch/b
 
 | Target | Startup (median) | Notes |
 |---|---:|---|
-| Rust | 3.96 ms | native, static-ish (dynamic libc) |
-| Go | 5.09 ms | native, includes Go runtime init |
-| CPython | 23.85 ms | interpreter startup |
-| Node | 34.04 ms | V8 + Node bootstrap |
-| `node --jitless` | 36.94 ms | JIT init only ~3 ms of Node startup |
+| Rust | 3.59 ms | native, static-ish (dynamic libc) |
+| Go | 4.50 ms | native, includes Go runtime init |
+| CPython | 25.03 ms | interpreter startup |
+| Node | 34.31 ms | V8 + Node bootstrap |
+| `node --jitless` | 38.86 ms | JIT init only ~4 ms of Node startup |
+| Bun | 10.97 ms | fastest of the JS hosts |
+| Deno | 17.89 ms | V8 + Rust host, ~half of Node |
 
-**Subtracting startup from step 1 (fib 35):** Node 122 − 34 ≈ 88 ms of compute; CPython
-1022 − 24 ≈ 998 ms; Rust 31 − 4 ≈ 27 ms; Go 37 − 5 ≈ 32 ms. The JIT advantage is still large
-(~11× on Node compute vs CPython), and `--jitless` startup shows V8's JIT costs little to start —
-the 7.4× slowdown is execution, not boot.
+Re-run 2026-12-28 with Bun/Deno added. **Subtracting startup from step 1 (fib 35):**
+Node 124 − 34 ≈ 90 ms compute; Deno 116 − 18 ≈ 98 ms; Bun 59 − 11 ≈ 48 ms; CPython
+1035 − 25 ≈ 1010 ms; Rust 32 − 4 ≈ 28 ms; Go 37 − 4.5 ≈ 32 ms. The JIT advantage survives
+subtraction (~11× Node compute vs CPython), and `--jitless` startup shows V8's JIT costs little
+to start — the 7.4× slowdown is execution, not boot. Bun is ~2× faster than Node both at
+startup and compute on this kernel.
 
 ## Step 3 — Node `--jitless` vs normal
 
@@ -94,9 +102,20 @@ Run: 2026-12-28. Command:
 
 ## Step 7 — packaging / artifact size
 
+Run: 2026-12-28. Go binary from `go build`; Bun single-file via
+`bun build --compile js/fib.js --outfile step7/bun-fib`; Deno single-file via
+`deno compile --output step7/deno-fib js/fib.js`. (First attempt from `scratch/bench` hung while Deno
+walked up to a stray `~/package.json` (Corepack yarn pin), treated `~` as workspace root and scanned
+`~/Projects` — after removing that file, `deno compile` runs directly from `scratch/bench` in ~0.75 s.)
+Each binary run with `35` printed `9227465`.
+
 | Target | Artifact size | Runs without a host install? | Notes |
-|---|---|---|---|
-| Go binary | | | |
-| `bun build --compile` | | | |
-| `deno compile` | | | |
-| Node script (+ runtime) | | | |
+|---|---:|---|---|
+| Go binary | 2.3 MB | yes | native machine code, no runtime to install |
+| `bun build --compile` | 83 MB | yes (bundled) | single file = JSC engine + Bun runtime + your JS |
+| `deno compile` | 68 MB | yes (bundled) | single file = V8 + Deno host + your JS |
+| Node script (+ runtime) | ~1 KB script | no (needs Node installed) | Node itself is ~100+ MB install |
+
+Rough `time` with `fib(35)` (includes startup): bun-fib 0.06 s, deno-fib 0.10 s, go-fib 0.03 s.
+Confirms the plan's point: **single file ≠ AOT** — the compiled JS executables are 30×+ larger than
+the Go binary because each carries an engine + host; the Go binary is native code.
