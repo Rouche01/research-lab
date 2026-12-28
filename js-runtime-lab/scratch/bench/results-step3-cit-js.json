@@ -1,0 +1,27 @@
+{
+  "engine": "cit-js 0.1.0 (Boa 0.22 + JIT, thresholds 1/2)",
+  "hello": {
+    "cmd": "hello",
+    "median_s": 0.0048,
+    "min_s": 0.0045,
+    "max_s": 0.0055,
+    "output": "3",
+    "stats": "stats: compiled_functions=1 native_calls=0 tier1=0 tier2=0 fallbacks=0"
+  },
+  "fib35": {
+    "cmd": "fib 35",
+    "median_s": 0.1475,
+    "min_s": 0.1471,
+    "max_s": 0.1483,
+    "output": "9227465",
+    "stats": "stats: compiled_functions=1 native_calls=1 tier1=1 tier2=0 fallbacks=0"
+  },
+  "sieve5M": {
+    "cmd": "sieve 5000000",
+    "median_s": 1.6949,
+    "min_s": 1.6908,
+    "max_s": 1.7128,
+    "output": "348513",
+    "stats": "stats: compiled_functions=0 native_calls=0 tier1=0 tier2=0 fallbacks=1"
+  }
+}

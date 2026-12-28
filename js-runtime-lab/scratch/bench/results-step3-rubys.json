@@ -1,0 +1,18 @@
+{
+  "engine": "rubys/boa cranelift-jit (Boa ~1.0.0-dev, CLI + jit feature)",
+  "hello": {
+    "median_s": 0.0078,
+    "output": "hello",
+    "stderr": ""
+  },
+  "fib35": {
+    "median_s": 5.5694,
+    "output": "9227465",
+    "stderr": ""
+  },
+  "sieve5M": {
+    "median_s": 1.6817,
+    "output": "348513",
+    "stderr": ""
+  }
+}

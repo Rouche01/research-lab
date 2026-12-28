@@ -1,0 +1,5 @@
+{
+  "note": "cit-js sieve variant: Uint8Array initialised with a loop instead of .fill(1)",
+  "sieve2_1000": {"output": "168", "stats": "compiled_functions=1 native_calls=1 tier1=1 tier2=0 fallbacks=0"},
+  "sieve2_5000000": {"median_s": 1.8951, "output": "348513", "stats": "compiled_functions=1 native_calls=0 tier1=0 tier2=0 fallbacks=1"}
+}

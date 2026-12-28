@@ -267,6 +267,7 @@ Links and what we learned running the plan's steps (details in [results.md](./re
 - Step 7 — `bun build --compile` / `deno compile` vs Go binary: done 2026-12-28 — Go 2.3 MB; Bun single-file 83 MB; Deno single-file 68 MB; Node needs runtime installed. All three binaries print `9227465`; single file ≠ AOT (runtime bundled inside, 30×+ larger than Go).
 - Project B — mini Rust+V8 host: *(not yet)*
 - Project C step 0 — Boa spike (pure-Rust host, `scratch/pure-rust-host/`): done 2026-12-28 — `boa_engine 0.22.0`, `console.log` via `NativeFunction`; startup 4.9 ms (near native), fib(35) 3.803 s, sieve 5M 1.637 s (outputs correct); binary 8.7 MB. See [results.md](./results.md).
+- Project C step 3 — JIT path decision: done 2026-12-28 — **take `cit-js`**. cit-js fib(35) 0.1475 s (25.8× vs plain Boa, Tier-1 native, no fallback); sieve 5M falls back (1.69 s ≈ Boa; loop-init n=1000 JITs, n=5M falls back). rubys/boa cranelift-jit fork: no win (fib 5.57 s slower than Boa, sieve ≈ Boa). See [step3-jit-decision.md](./step3-jit-decision.md).
 - Extra kernel — prime sieve (n=5,000,000, cross-check): done 2026-12-28 — Rust 0.011 s, Go 0.015 s, Bun 0.025 s, Deno 0.042 s, Node 0.052 s, `node --jitless` 0.286 s, CPython 0.567 s (all output 348513). See [results.md](./results.md).
 
 ### Kernel 1 vs kernel 2 — what each stresses
@@ -326,8 +327,13 @@ Naive `fib(35)` and sieve (n = 5,000,000), Apple M1 Pro; raw numbers in [results
    Rust/Go), binary 8.7 MB, but fib(35) 3.803 s and sieve 5M 1.637 s — 3.7× / 2.9× slower than
    CPython, ~31× slower than Node. Embedded engine solves startup; **execution speed is the hard
    part**, and that is what a Cranelift JIT tier (Project C step 4) must beat.
-10. **Caveats:** two kernels (both small/unoptimized loops), one machine, PyPy not measured yet;
-    step 4 trace is partial.
+10. **JIT is a 25.8× lever when it engages — but coverage is the catch.** `cit-js` took fib(35)
+    from 3.803 s to 0.1475 s (Tier-1 native, no fallback; close to Node's 0.124 s), yet declined
+    sieve 5M (`fallbacks=1`, time = plain Boa; loop-init n=1000 JITs, n=5M falls back — likely a
+    size/runtime guard). `rubys`' Boa Cranelift fork gave no win on our kernels (fib 5.57 s).
+    Path chosen: cit-js for step 4; first task = lift the sieve fallback.
+11. **Caveats:** two kernels (both small/unoptimized loops), one machine, PyPy not measured yet;
+    step 4 trace is partial; JIT candidate numbers use different Boa versions (cit-js 0.22, rubys ~1.0.0-dev).
 
 ## 5. Misconceptions corrected
 

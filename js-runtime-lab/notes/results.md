@@ -160,3 +160,26 @@ Outputs match (`9227465`, `348513`, `hello`).
 Takeaways: Boa is an easy, small, fast-starting pure-Rust host — and a *slow* interpreter at
 compute (much slower than CPython here). Startup is solved by the embedded engine; execution speed
 is the hard part. This is the baseline a Cranelift JIT tier (step 4) would have to beat.
+
+## Project C step 3 — JIT path decision
+
+Run: 2026-12-28. Decision note: [step3-jit-decision.md](./step3-jit-decision.md).
+Candidates: `cit-js 0.1.0` (Boa 0.22 + JIT, crate `scratch/step3-jit/cit-trial/`) and
+`rubys/boa @ cranelift-jit` (Boa ~1.0.0-dev fork, CLI built with `--features jit`).
+
+| Mode | Plain Boa | cit-js | cit-js speedup | rubys-jit | rubys speedup |
+|---|---:|---:|---:|---:|---:|
+| hello (startup) | 0.0049 s | 0.0048 s | 1.02× | 0.0078 s | 0.63× |
+| fib(35) | 3.8031 s | **0.1475 s** | **25.78×** | 5.5694 s | 0.68× |
+| sieve 5M | 1.6372 s | 1.6949 s | 0.97× | 1.6817 s | 0.97× |
+
+- `cit-js` fib(35): stats `compiled_functions=1 native_calls=1 tier1=1 tier2=0 fallbacks=0` —
+  Tier-1 native call, **25.8× faster than plain Boa**, close to Node (0.124 s).
+- `cit-js` sieve 5M: stats `fallbacks=1` — declined to compile; timing equals Boa. Loop-initialised
+  variant (no `.fill`) still falls back at n=5M (1.8951 s) while n=1000 JITs (`tier1=1`) — likely a
+  size/runtime guard; see `scratch/bench/results-step3-cit-js-sieve2-probe.json`.
+- `rubys` fork: no win on our kernels (fib 5.57 s — slower than Boa; sieve ≈ Boa); useful as a
+  code reference only. Boa ~1.0.0-dev vs our 0.22 = version gap.
+- **Decision (rule: any ≥2× win wins):** take `cit-js` for step 4; investigate the sieve 5M
+  fallback. Step 4 target: beat 3.803 s fib / 1.637 s sieve; with cit-js the fib bar is 0.1475 s.
+  Raw JSON: `results-step3-cit-js.json`, `results-step3-rubys.json`, `results-step3-cit-js-sieve2-probe.json`.
