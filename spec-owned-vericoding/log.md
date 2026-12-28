@@ -26,3 +26,8 @@ Dated, running journal. Append, don't edit history.
 ## 2026-10-28
 
 - Relay OS direction moved to generated HITL workflows: intent → llm-scaffolded Spec v2 over fixed engine capabilities → validator → freeze → manifest → generic interpreter + evals. Updated README Related threads with concrete hook points (verified gating core, Spec → Dafny invariants, capability contracts, verified bodies) and what Relay feeds back (human edits to frozen Specs as "spec was wrong" oracles).
+
+## 2026-12-27
+
+- Linked Blood (Anomaly, pre-alpha systems language) as an adjacent angle: typed `needs`/`fails` effects, ownership without lifetime annotations, incremental `blood check`, batteries included (UI/SQL/HTTP), self-hosting. Maps to this thread's "declared surface + disposable bodies" shape and Relay's capability catalogue (one layer down, in the type checker), but it is static checking + finite-model `verify`, not proofs / named invariants. Added to [refs.md](./refs.md); commissioned subagent research comparing Blood's direction with ours.
+- Direction check landed (two researcher subagents): ours is the primary bet, Blood is a specimen + one-day probe. Evidence: review capacity is the measured bottleneck (arXiv 2607.01904); cheap spec-driven dev is commoditized and ESEM 2026 found no defect reduction; Dafny is the tractable proof target (82% vs 44% Verus / 27% Lean); Djinnlang costs hours-and-dollars, not seconds. Allocation: 70% Relay gating-core Dafny loop, 20% Blood `needs`/`provide` probe, 10% FVSpec reading. Full brief: [notes/direction-blood-vs-ours.md](./notes/direction-blood-vs-ours.md); new sources in [refs.md](./refs.md).

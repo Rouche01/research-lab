@@ -14,12 +14,13 @@ When people say a language is “compiled” or “easy to deploy,” what are t
 
 - Benchmark ladder: same CPU-bound kernel across Go, Rust, Node, Bun, Deno, CPython (± PyPy); startup vs steady-state; `--jitless` / deopt / bytecode traces.
 - Mini host: Rust wrapping V8 (`v8` crate → optionally `deno_core`) — isolate → `console.log` → sync op → async/promises → modules; optional Deno-style permission flags.
+- Ambitious pure-Rust stack: own Rust host + embedded Boa (pure-Rust engine) + Cranelift JIT tier for hot numeric paths — see [plan.md](./plan.md) Project C.
 - Packaging myth: `bun build --compile` / `deno compile` vs a Go static binary (size + speed ≠ AOT).
 - Language-design ceiling vs implementation: how much of “JS is slow” is dynamic typing / GC vs the engine you chose.
 
 ## Start here
 
-→ **[plan.md](./plan.md)** — two pet projects, ordered steps, what you should see.
+→ **[plan.md](./plan.md)** — three pet projects (A benchmark ladder, B Rust+V8 host, C pure-Rust Boa+Cranelift host), ordered steps, what you should see.
 
 ## Related threads
 

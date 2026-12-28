@@ -57,11 +57,53 @@ Scratch layout suggestion: `scratch/bench/{go,rust,js,python}/` + a short result
 
 Scratch layout suggestion: `scratch/mini-runtime/` (crate root).
 
+## Pet project C — pure-Rust stack (ambitious): Rust host + embedded Boa + Cranelift JIT
+
+**Goal:** Build our own host and embed a pure-Rust engine (Boa), then add a Cranelift JIT tier for hot
+paths so the whole pipeline — host, interpreter, type guards, deopt — is ours to see and measure.
+
+**Why this earns the ambition:** it closes the lab's loop without any C++ in the stack. Project B
+stops at the host boundary (V8 is a black box); this one lets us watch a cold function become
+machine code and fall back when assumptions break, on the same `fib` kernel as project A.
+
+**Prior art to start from (do not start at zero):**
+- Boa upstream (0.22, ~95.6% test262): register bytecode VM, NaN-boxing, inline caches, **no JIT**.
+- `rubys`' Cranelift JIT fork of Boa (discussion #4487, Mar 2026): ~5k lines behind a `jit` feature,
+  109/196 opcodes, ~10× interpreter on tight loops, 1.6× QuickJS.
+- `cit-js` crate: multi-tier copy-and-patch + Cranelift JIT around `boa_engine`.
+- Ladybird LibJS: Rust runtime + JS JIT (Oct 2026) — the existence proof that Rust + JIT works.
+
+| Step | What | Learning |
+|---|---|---|
+| 0 | Spike: Boa crate, `Context::eval`, expose `console.log` via `NativeFunction`; run the A kernel on it | Engine alone; interpreter baseline |
+| 1 | Host in Rust: event loop, timers, sync `readFile`, Promise-based async via tokio, module loader | Same host moves as B, minus C++ |
+| 2 | Record interpreter-only numbers on our kernel; compare with Node / `--jitless` | Where a JIT-less engine sits |
+| 3 | Decide JIT path: evaluate `cit-js`, read the rubys' Boa fork, or build a restricted tier | Integration cost of a JIT |
+| 4 | Restricted hot-path tier: call counter → compile eligible numeric functions (f64/i32 ops, branches, loops) with Cranelift → swap call target; type guards + fallback; deopt on guard failure | Tiering, guards, deopt in our own code |
+| 5 | Trace cold→hot transitions and deopts; compare with `node --trace-opt --trace-deopt` | JIT observability |
+| 6 | Measure JIT vs Boa interpreter vs Node on the same kernel; startup, size, memory | Honest trade, written up as a results note |
+| 7 | Stretch: more opcodes, inline caches for property access, copy-and-patch baseline tier | Deep JIT work |
+
+**Practical path:** steps 0–2 are a pure-Rust host (good even if JIT never lands); step 4 restricted to
+numeric loops is the smallest version that can show a win. Read the existing forks before writing a
+line of Cranelift.
+
+**Expect:** Boa is 0.x (`Context` is `!Send`, API churn); Cranelift versions move in lockstep with
+`cranelift-jit`; NaN-boxing and GC safepoints make guards subtle; the prototype win is ~10× on tight
+loops, still likely behind V8 overall. This is research, not a product.
+
+**Fallback:** if JIT integration stalls, ship the pure-Rust host + Boa and document why the JIT tier
+was hard. Honest negatives count as results.
+
+Scratch layout suggestion: `scratch/pure-rust-host/` (crate root, maybe a workspace with `host/` and `jit/`).
+
 ## Order of attack
 
 1. Project A small path (1 / 3 / 5) — cheap empiricism, no Rust required.
 2. Project B steps 1–2 — feel the host boundary.
-3. Finish A packaging step (7) and B async step (4) when curiosity holds.
+3. Project C steps 0–2 — pure-Rust host + Boa (parallel-ish with B; no C++ engine download).
+4. Finish A packaging step (7) and B async step (4) when curiosity holds.
+5. Project C steps 3–6 — Cranelift JIT tier as the ambitious stretch.
 
 ## Success criteria
 
@@ -69,9 +111,10 @@ Scratch layout suggestion: `scratch/mini-runtime/` (crate root).
 - Have at least one table: wall time + binary/artifact size across targets.
 - Have a host that can eval a string and print via a Rust-backed `console.log`.
 - Optional: one intentional deopt captured in a trace snippet under `notes/`.
+- Optional/ambitious: one hot numeric function in our Boa host measured before/after a Cranelift tier (plus cold→hot trace).
 
 ## Out of scope (for now)
 
-- Writing a JS engine (parser/JIT) from scratch.
+- Writing a JS engine (parser/JIT) from scratch (project C integrates a JIT *into* Boa; it does not write one).
 - Competing with Deno/Bun as a product.
 - Formal paper claims — this stays a lab / blog-grain thread.

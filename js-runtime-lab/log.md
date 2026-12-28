@@ -11,3 +11,14 @@
 - Set up study workflow: [notes/study-guide.md](./notes/study-guide.md) (concepts, Q&A log, glossary, checklists), [notes/results.md](./notes/results.md) (measurement tables), `notes/traces/` for saved trace snippets.
 - Environment noted in results.md: Go 1.27.4, rustc 1.99.1, Node v24.22.1, Python 3.14.5; missing hyperfine, bun, deno, pypy3.
 - Next: start small path (steps 1 / 3 / 5) — pick kernel, install hyperfine if step 1 starts first.
+- Sharpened §1 of [notes/study-guide.md](./notes/study-guide.md): split compilation into *when* (AOT vs JIT) and *what* (bytecode vs machine code); Rust/Go AOT, V8 bytecode + JIT, `bun/deno compile` not AOT JS.
+- Q&A added: AOT removes the *external* runtime, but Go embeds its own runtime (scheduler, GC) in each binary; Rust links std/libc; each binary targets one OS+CPU ABI (cross-compile per target).
+- Q&A added: why one artifact can't span architectures (fat binary = several slices; otherwise bytecode+VM, install-time AOT, or build-on-target); single file ≠ universal file.
+- Added §1 "Runtime support" subsection: Go's built-in scheduler/GC vs Rust's minimal std + library-provided async/allocator; external runtime vs linked-in support; both still use OS syscalls/libc/VM.
+- Added §1 "Execution strategy map" (tree-walker → bytecode VM → AOT → tiered/tracing JIT → install-time AOT → binary translation → transpile → native image → embedded VM) + glossary entries for AST, IR, deopt, self-hosting; mapped to the two axes (when vs what).
+- Glossary now carries plain-language versions alongside the precise definitions (AST, IR, bytecode/interpreter, deopt, self-hosting).
+- Added §8 "Plain-language explainers" with the long-form chat explanations (AST, IR, deopt, self-hosting, what "interpreted language" actually means).
+- Added §1 "Which rows solve multi-arch?" — portability table (portable target, fat binary, translate foreign binary, build on target) separating execution model from distribution strategy.
+- Q&A added: Rosetta-style binary translation is a bridge, not a multi-arch default — wrong problem when source exists; same-OS/platform-owner/time-boxed (Apple limits Rosetta from macOS 28).
+- Q&A added: pure-Rust JS engines (Boa/Nova/quickjs-pure, Ladybird LibJS Rust+JIT) — GC/JIT are the hard parts; Boa chosen for embedding/security/startup, no JIT; corrected "nobody shipped" (Cranelift prototypes exist; Ladybird JIT Oct 2026).
+- Added Project C to [plan.md](./plan.md): pure-Rust stack — own Rust host + embedded Boa + Cranelift JIT tier for hot paths (steps 0–7 incl. spike, host, interpreter baseline, JIT path decision, restricted numeric tier, traces, measurement, stretch); updated README open threads/start-here and success criteria.

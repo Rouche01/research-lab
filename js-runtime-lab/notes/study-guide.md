@@ -8,24 +8,123 @@ raw outputs live in `scratch/`, numbers live in [results.md](./results.md), date
 
 | Term | Means | Does *not* mean |
 |---|---|---|
-| **Compiled** | A translation step happened (AOT, bytecode, or JIT) | A native binary exists |
+| **Compiled** | A translation step exists between source and what executes | A native binary exists; or that translation happens at one fixed time |
 | **Native binary** | Artifact is machine code for an OS/CPU | Runs on bare metal / no OS |
 | **Runtime / host** | Everything beyond the language engine: I/O, timers, event loop, `fetch`, permissions, tooling | The language engine itself |
 
 Working claim to test: Deno and Bun are faster **hosts** (Rust/Zig) wrapping existing engines
 (V8 / JavaScriptCore), not AOT compilers for JavaScript.
 
+### Two axes: when vs what
+
+AOT and JIT are **when**; bytecode and machine code are **what** (the target). Bytecode is not a
+third timing — it is a portable instruction stream a VM executes, and a JIT can compile it
+further.
+
+| Axis | Options |
+|---|---|
+| **When** (AOT vs JIT) | build time, before the program runs (AOT) · run time, as the program runs (JIT / interpreter) |
+| **What** (target) | machine code for one OS/CPU · bytecode for a VM · another source language (transpile) |
+
+Where the common languages sit:
+
+| Language | Actual sequence |
+|---|---|
+| Rust / Go | AOT → machine code at build time (no interpreter, no JIT) |
+| CPython | AOT → bytecode at import, then interpreted (3.13+ has an experimental JIT, off in standard builds) |
+| Java / C# | AOT → bytecode at build, then JIT → machine code for hot methods |
+| JS in V8 | bytecode (Ignition) at load, then JIT (Maglev / TurboFan) → machine code for hot functions — bytecode *and* JIT, not "JIT only" |
+| `node --jitless` | bytecode still generated and executed; machine-code tier never reached |
+| `bun build --compile` / `deno compile` | native executable wrapper around runtime + bytecode — still not AOT JS |
+
+### Runtime support: how much "admin work" rides inside the binary
+
+"AOT means no runtime" is too coarse. AOT removes the *external* VM; what remains is runtime support
+linked into the binary — and how much of it there is, is a **design choice, not a law of nature**.
+
+| Language | Rides inside the binary | Left to the programmer / OS |
+|---|---|---|
+| **Go** | goroutine scheduler, GC, timers, network poller, panic handling — batteries included | little; the zero value + built-in tooling do a lot |
+| **Rust** | `std`, panic/unwind, `main` shim; libc linked dynamically by default | no GC; no built-in async executor (tokio et al. are libraries); allocator delegated to the system or a chosen allocator |
+| **Node / Deno** | *(not in the binary)* | engine + host live outside — the external runtime case |
+
+Both AOT languages still lean on the OS underneath: system calls, libc, virtual memory. "Admin
+support" varies with a language's ideology/goals — batteries-included (Go) vs minimal core (Rust) —
+and that difference is paid for in binary size and programmer decisions, not in whether AOT works.
+
+### Execution strategy map
+
+"Compiled vs interpreted" hides a spectrum. The real question: **at what point is source turned
+into something runnable, and what shape is that something?**
+
+| Strategy | What runs | When translation happens | Examples | Cost profile |
+|---|---|---|---|---|
+| **Tree-walking interpreter** | AST walked node by node | never (parse only) | toy interpreters, early Ruby, bash, config DSLs | simplest; very slow (~10–100× native) |
+| **Bytecode VM (pure interpreter)** | Portable bytecode run by a VM loop | load time (or build for `.pyc`) | CPython, Ruby YARV, early Java, Lua, wasm3 | moderate; fast startup, predictable |
+| **AOT → bytecode, shipped** | Bytecode + VM/JIT | build time | Java `.class`, .NET CIL, Python `.pyc`, OCaml bytecode | a layer away from machine code |
+| **AOT → machine code (native)** | Machine code for one target | build time | Rust, Go, C/C++, Swift, Zig | fastest startup; no warm-up |
+| **Tiered / JIT** | Interpreter → baseline → optimizing JIT | continuously at run time | V8 (Ignition/Sparkplug/Maglev/TurboFan), JVM (C1/C2), JSC (LLInt→FTL), .NET (Tier0→Tier1) | slow start, fast steady-state, deopt cliffs |
+| **Tracing JIT** | Records hot loops, compiles traces | run time | LuaJIT, PyPy, TraceMonkey | great on loops, awkward on branchy code |
+| **Install-time / first-run AOT** | Native code translated once, cached | install or first execution | Android `dex2oat`, Rosetta 2, .NET ReadyToRun | ship one arch, pay translation once on target |
+| **Binary translation / emulation** | Foreign machine code rewritten to host code | run time (dynamic) or ahead of time | QEMU TCG, FEX, Box86 | runs a foreign-arch binary; overhead |
+| **Transpilation** | Another high-level language, then its runtime | build time | TypeScript→JS, Nim→C, ClojureScript, Gleam→JS/Erlang, `wasm2c` | borrows the target's everything |
+| **Self-contained native image** | Native binary bundling runtime + your code/bytecode | build time | GraalVM `native-image`, .NET NativeAOT, `bun build --compile`, `deno compile` | one file; includes runtime weight |
+| **Embedded / sandboxed VM in a host** | Host runs your script/IR in-process | varies | Lua in games, SQL engines (interpreter or JIT), eBPF, GPU shader IR | host controls the model |
+
+Two axes keep it straight — **when** (build · install · load · hot loop) and **what** (AST ·
+bytecode · another source language · machine code or an IR like LLVM/SPIR-V/Wasm). Orthogonal
+choices often blamed on the execution model: memory management (GC vs ownership vs manual),
+dynamic vs static typing (how much a JIT can assume), and the host layer.
+
+### Which rows solve multi-arch?
+
+Several rows are really **portability mechanisms** that happen to be execution strategies — the map
+mixes two questions: *how does code execute?* (when/what translation) and *how does the same
+program reach a different CPU/OS?*
+
+| Row | Multi-arch role |
+|---|---|
+| Bytecode VM (pure interpreter) | **Portable target**: compile once to bytecode, any platform with a VM runs it |
+| AOT → bytecode, shipped | Same — JVM `.class`, .NET CIL, Python `.pyc` |
+| Tiered / tracing JIT | Same — portable bytecode in, JIT produces that arch's machine code |
+| Embedded VM in a host | Same, if the host exists on each platform |
+| Transpilation | **Portable target by proxy** — emit another language (JS, C, Wasm) whose toolchain already handles every arch |
+| Install-time / first-run AOT | **Translate a foreign binary** on the target once (Rosetta 2, `dex2oat`) |
+| Binary translation / emulation | **Translate a foreign binary** at run time (QEMU, FEX, Box86) |
+| AOT → machine code | **Not portable** — one binary per target |
+| Self-contained native image | **Not portable** — one file *per* target (the "single file" illusion) |
+| Tree-walking interpreter | Portable in principle (interpreter per platform), but nobody ships it — a simplicity choice, not a portability one |
+
+Missing from the map: the **fat / universal binary** (Apple Universal 2). It solves multi-arch by
+*packaging* — several per-arch machine-code slices in one file, OS picks at load. A distribution
+trick, not an execution model.
+
+So there are four portability answers:
+
+1. **Ship a portable target** (bytecode / Wasm / another source language) — VM or transpiler per platform does the arch work.
+2. **Ship one file with N compiled slices** (fat binary) — OS picks the slice.
+3. **Ship one arch's binary and translate it** on the target (install-time or run-time translation).
+4. **Ship source and build on target** (Go modules, Rust crates, Linux distros building from source).
+
 ## 2. Glossary
 
 *(fill in as terms come up — define once, precisely)*
 
 - **Engine** — JIT/interpreter + object model + GC for a language (V8, JavaScriptCore, SpiderMonkey).
+- **AST (abstract syntax tree)** — the parsed program as a tree of nodes; syntax noise (punctuation, parens) is gone, meaning is kept: `1 + 2 * 3` → `Add(1, Mul(2, 3))`. A tree-walking interpreter executes this tree; a compiler lowers it to IR, then bytecode or machine code. Not machine code, not bytecode.
+  - *In plain words:* sentence diagramming for code — the outline of how the pieces fit, stripped of punctuation and whitespace.
+- **IR (intermediate representation)** — a compiler's internal, lower-level-than-AST form (e.g. SSA, LLVM IR, Wasm); the usual bridge between front end and back end.
+  - *In plain words:* the compiler's scratch paper — halfway between human-readable code and machine code, where optimizations happen. Example: `x = a + b * 2` → `t = b * 2; x = a + t`.
 - **Host / runtime** — the layer that adds platform APIs and an event loop around an engine (Node, Deno, Bun, our mini-host).
-- **AOT** — ahead-of-time compilation to the target (Go, Rust, `rustc` ethusiast…).
-- **Bytecode / interpreter** — pre-lowered instruction stream executed step by step.
-- **JIT** — compilation at run time; depends on profiling / warm-up.
+- **AOT** — translation happens at build time, before the program runs; in practice to machine code (Go, Rust). "Ahead-of-time" is about *when*, not about the target.
+- **Bytecode / interpreter** — pre-lowered instruction stream executed step by step by a VM; a *target*, not a timing (CPython at import, V8's Ignition at load).
+  - *In plain words:* what runs is the interpreter itself (ordinary compiled software in the same process), reading your bytecode as data one instruction at a time. Two flavours: tree-walker (reads AST directly, no bytecode) vs bytecode VM (compiles to bytecode, then loops).
+- **JIT** — translation happens at run time, per function, guided by profiling / warm-up; compiles bytecode (or IR) down to machine code.
 - **Ignition** — V8's bytecode interpreter.
-- **Deopt** — JIT throws away optimized code when assumptions break (e.g. argument type changes).
+- **Deopt (deoptimization)** — a JIT abandons optimized machine code when an assumption from profiling breaks (e.g. an argument that was always a number becomes a string) and falls back to bytecode/interpreter, reconstructing the state. The code may re-optimize later with wider assumptions; a deopt is why one cold call on a hot path can show a sudden slowdown.
+  - *In plain words:* the JIT took a shortcut based on what it had seen, reality changed, so it throws the shortcut away and goes back to the slow safe path — like a cashier who assumes everything is £1, then has to start scanning prices again when a £5 item shows up.
+- **Self-hosting** — the compiler for language X is written in X, so it compiles its own source. Needs a seed (stage0) binary from somewhere to break the circle; then each new build compiles itself. Proves the language can express a real program; costs bootstrap trust (a prebuilt blob) and reproducibility work.
+  - *In plain words:* the compiler is written in the language it compiles (Rust in Rust, Blood in Blood) — like a dictionary written using the language it defines. You need a starter binary to break the egg-and-chicken circle.
 - **JITless** — V8 with JIT disabled (`--jitless`); same JS, no optimized tiers.
 - **Startup cost** — time to get from process spawn to first useful work; distinct from steady-state throughput.
 
@@ -40,6 +139,86 @@ Newest at the bottom. One entry per durable question.
 **Why it matters:**
 **Evidence / pointer:**
 ```
+
+### 2026-12-27 — Does *when* compilation happens determine AOT vs JIT? Are Rust/Go AOT and JS mostly JIT?
+**Short answer:** Yes for the first question — AOT = build time, JIT = run time. Rust and Go are AOT
+(no interpreter, no JIT). JS is better called **hybrid than "mostly JIT"**: V8 compiles to Ignition
+bytecode at load (never skipped, even with `--jitless`), then JITs hot functions to machine code.
+So it does bytecode *and* JIT — no AOT step in the Rust/Go sense.
+**Why it matters:** Keeps "compiled" (a step happened), "when" (AOT/JIT), and "what" (bytecode vs
+machine code) separate. Explains step 3: `--jitless` still runs compiled bytecode, just without the
+machine-code tier. Also stops `bun build --compile` / `deno compile` being read as AOT JS (step 7).
+**Evidence / pointer:** §1 "Two axes: when vs what"; `node --print-bytecode` (step 6), `node --jitless` (step 3).
+
+### 2026-12-27 — Do AOT languages like Rust/Go need a runtime? Is the binary tied to one OS/CPU?
+**Short answer:** No *external* runtime is needed — that is the AOT payoff (no VM/interpreter to
+install, no startup or JIT warm-up). But "runtime" has two meanings: Rust links `std` + libc
+(OS syscalls for I/O, memory, threads) dynamically by default; Go **statically links its own runtime**
+(goroutine scheduler, GC, timers, network poller, panic/unwind) into every binary. Each binary
+targets one OS + CPU ABI (target triple); a different OS or CPU needs a rebuild
+(cross-compile: `GOOS`/`GOARCH`, `rustc --target`).
+**Why it matters:** Explains step 2 (fast, flat startup — no interpreter/JIT warm-up) and step 1
+(Go binaries are bigger because they carry their runtime; Rust is slimmer, libc dynamic by default).
+Go has a *language runtime* inside the binary but is still not a *host* in the Node/Deno sense —
+that is the §1 distinction.
+**Evidence / pointer:** §1 "Runtime support: how much admin work rides inside the binary"; step 2 and step 7 results.
+
+### 2026-12-27 — Why can't one compiled artifact run on multiple architectures?
+**Short answer:** Machine code is specific to one CPU instruction set and one OS ABI — instruction
+encoding, registers, calling conventions, word size, endianness, syscall interface, executable
+format and page size all differ. So "works on many architectures" is always one of: (a) a **fat /
+universal binary** (one file holding several compiled slices, e.g. Apple Universal 2 with x86_64 +
+arm64 — still N compilations); (b) portable **bytecode/IR + per-platform runtime** (JVM, .NET CIL,
+WebAssembly, Python bytecode) — compile once, VM/JIT does the arch-specific part; (c) **AOT
+translation at install/first run** (Rosetta 2, Android `dex2oat`, .NET ReadyToRun); (d) ship source,
+build on target. Within one arch family only, CPU-feature dispatch (baseline vs AVX2) selects at
+runtime.
+**Why it matters:** Single-file executables from `bun build --compile` / `deno compile` / Go / Rust
+are still one target per file — "single file" ≠ "universal". Cross-compiling is per target (step 7).
+**Evidence / pointer:** §1 "Two axes: when vs what" (target triple row); step 7 results.
+
+### 2026-12-27 — Is binary translation (Rosetta-style) effective when we have the source? Why isn't it the default for multi-arch?
+**Short answer:** Mostly the wrong problem when source exists: rebuilding with the target compiler gives
+native code, no translation layer, no per-run overhead — answer #4 (build on target) or #1 (portable
+target) beats answer #3 (translate a foreign binary). Translation stays useful where you *can't*
+rebuild: closed-source or abandoned apps, precompiled third-party libraries you must run inside a
+migration, or as a stopgap while porting. Rosetta 2 is a platform-owner tool for a transition
+window: macOS-only, same OS ABI only, no AVX, extra memory fences for x86 ordering on ARM, no
+kernel extensions; Apple keeps it fully through macOS 27 and limits it from macOS 28 to a subset
+for old games.
+**Why it matters:** Keeps portability answers separate. Translation is a bridge (owned by the OS
+vendor, time-boxed), not a shipping strategy; if you have source, compile for each target or ship
+a portable bytecode/IR target.
+**Evidence / pointer:** §1 "Which rows solve multi-arch?"; §1 execution strategy map.
+
+### 2026-12-27 — Can a JS engine be written entirely in Rust? What about the JIT, and why embed Boa?
+**Short answer:** Yes — pure-Rust engines exist (Boa ~95.6% test262; Nova ~80%; quickjs-pure;
+plus the Ladybird browser's LibJS runtime moved to Rust in Oct 2026). What's hard in Rust is
+**JIT + GC**: cyclic object graphs fight ownership (engines use `unsafe`/handle-based `boa_gc`,
+or Nova's borrow-checker `GcScope` trick), and a JIT needs executable memory, code patching, stack
+walking, deopt — all `unsafe`. Boa ships **no JIT** (3–4× slower than V8 on Octane) — only
+third-party Cranelift prototypes exist (rubys' Boa fork: 109/196 opcodes, ~10× interpreter on tight
+loops; `cit-js`; `just-engine`); Ladybird's LibJS JIT is the first serious Rust+JIT browser engine
+(Oct 2026, young).
+
+**"Rust host + Cranelift JIT":** the runtime layer (event loop, timers, I/O) written in Rust,
+the engine in Rust, and hot functions compiled to machine code at runtime by **Cranelift** (the
+Rust-native compiler backend from the Bytecode Alliance, used by Wasmtime) — interpret cold, JIT
+hot, fall back on deopt. My earlier "nobody has shipped" was too strong: no *mature* pure-Rust
+engine ships a JIT, but Boa forks and Ladybird do now have working JITs.
+
+**Why Boa is picked for embedding / security / startup:**
+- *Embedding:* Boa is an ordinary Rust crate — `Context`, `NativeFunction`, `Class` trait — no C++
+  toolchain, no FFI over C++ (unlike `v8`/`mozjs` bindings), compiles to wasm too.
+- *Security:* engine code is memory-safe Rust (fewer parser/GC memory bugs); no JIT means no
+  executable memory (W^X) and no JIT-spraying attack surface; small and auditable; `RuntimeLimits`
+  bound loops/recursion. Still not a sandbox by itself — use process/OS isolation.
+- *Startup/memory:* no JIT warm-up, no large C++ engine init; small binary and low per-realm
+  footprint — good for CLI, edge, embedded, serverless (V8's snapshot makes its own startup fast
+  — the trade is 3–4× slower steady state).
+
+**Evidence / pointer:** Southstar Rust port notes (Oct 2026); Boa discussion #4487; cit-js crate;
+Ladybird Oct 2026 post.
 
 ## 4. Experiment notes
 
@@ -57,6 +236,10 @@ Links and what we learned running the plan's steps (details in [results.md](./re
 ## 5. Misconceptions corrected
 
 - *(fill in — e.g. "Deno/Bun are AOT JS" — with the one-line correction)*
+- "JavaScript is a JIT language" — V8 always emits bytecode first (Ignition); the JIT is a second tier on top, not the whole story.
+- "Bytecode means interpreted, machine code means compiled" — bytecode is a compilation target too; V8 compiles JS to bytecode at load.
+- "AOT means no runtime at all" — Go ships a full runtime (scheduler, GC) inside each binary; Rust links std/libc and calls OS syscalls.
+- "One compiled artifact can target several CPU architectures" — a universal binary is a container of per-arch compiled slices, not one machine-code program.
 
 ## 6. Open questions
 
@@ -72,3 +255,92 @@ Links and what we learned running the plan's steps (details in [results.md](./re
 - [ ] At least one table: wall time + binary/artifact size across targets ([results.md](./results.md))
 - [ ] A host that can eval a string and print via a Rust-backed `console.log`
 - [ ] Optional: one intentional deopt captured in a trace snippet under `notes/traces/`
+
+## 8. Plain-language explainers
+
+Long forms of the one-line *In plain words* notes in §2, kept here so they can be reread.
+
+### AST — the parser's outline of your program
+
+When the computer reads your code, it first checks the spelling and turns the flat text into a
+**tree** that shows how the pieces fit together. That tree is the AST (abstract syntax tree).
+
+Think of diagramming a sentence: "The cat sat on the mat" → subject = cat, verb = sat, place = mat.
+The diagram throws away punctuation and spacing (that's the "abstract" part) and keeps only the
+structure. For code, `1 + 2 * 3` becomes:
+
+```
+Add
+├── 1
+└── Mul
+    ├── 2
+    └── 3
+```
+
+It's not runnable yet — it's the program's shape. Some simple interpreters just walk this tree:
+"an Add node? walk both children, add the results."
+
+### IR — the middle form between readable code and machine code
+
+IR = **intermediate representation**. It's the compiler's working form, halfway between your
+source code and machine code.
+
+Code you write is easy for humans, machine code is easy for the CPU, and neither is a good place
+to do optimizations. So a compiler translates your AST into IR first — a stripped-down,
+step-by-step form. For example, `x = a + b * 2` might become:
+
+```
+t = b * 2
+x = a + t
+```
+
+Now the compiler can simplify (constant folding, removing dead code, reordering) before producing
+the final bytecode or machine code. You never see the IR; it's the compiler's scratch paper.
+
+### Deopt — the JIT undoing a shortcut it took
+
+A JIT watches how your code behaves, then writes a **fast version based on what it saw**. E.g.
+"this function has always been called with numbers, so I'll skip all the type checks and just add
+them directly."
+
+If reality changes — a string arrives instead of a number — that fast version is now wrong. So the
+JIT **deopts**: it throws the fast code away, switches back to the slow safe interpreter, gets the
+answer the slow way, and may later write a new fast version that handles both numbers and strings.
+
+Like a cashier who knows "everything's £1 today" and stops scanning prices — until a £5 item
+arrives, then has to go back to scanning everything one by one.
+
+### Self-hosting — the compiler is written in the language it compiles
+
+Blood's compiler is written in Blood. Rust's compiler is written in Rust. Go's compiler is written
+in Go.
+
+It's like a dictionary written using the language it defines. The tricky part is starting: you
+need an already-working compiler to translate the first version. That starter is called a **seed**
+(stage0) — usually a prebuilt binary you download; it compiles the compiler's source, and that
+result compiles it again. Self-hosting proves the language is good enough to build a serious
+program.
+
+### What "interpreted language" actually means
+
+Your intuition is right, with three small corrections:
+
+1. **What runs is the interpreter/VM, not your program directly.** The interpreter itself is ordinary
+   compiled software (CPython is a C program; Node is C++). The CPU runs the *interpreter's* machine
+   code. Your program is just **data** to it — a list of instructions the interpreter reads one by
+   one: "load this value, add these two, store the result." That's the main slowdown: every
+   instruction costs an extra round of fetch-read-dispatch by the interpreter loop.
+2. **It's not necessarily bytecode.** Two flavours: **tree-walker** (reads the AST directly, no
+   bytecode at all — simple, very slow) and **bytecode VM** (first compiles to a small, portable
+   instruction set, then the VM loop executes that — CPython, Ruby, Lua, Java's first pass).
+3. **It's not "another process."** The VM is just more code inside the same process — V8 when you
+   run `node`, CPython when you run `python`. No separate process is involved. (It looks like one
+   only because the `node` binary is mostly V8.)
+
+Put simply:
+
+- **Compiled (AOT)**: source is translated once into machine code → CPU runs it directly.
+- **Interpreted**: source is turned into an AST or bytecode → a running program (interpreter/VM)
+  reads that and performs each step using its own machine code.
+- **JIT**: starts interpreted, then the VM translates the hot parts into machine code and runs those
+  directly — best of both, with warm-up and deopt as the price.
