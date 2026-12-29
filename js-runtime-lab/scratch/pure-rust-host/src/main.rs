@@ -16,11 +16,83 @@
 //!   pure-rust-host sieve 5000000        (single call — includes first-call JIT compile)
 //!   pure-rust-host sieve-warm 5000000   (six calls — steady Tier-2 measured by difference)
 
+use std::cell::RefCell;
+use std::time::{Duration, Instant};
+
 use boa_engine::{
-    js_string, object::ObjectInitializer, property::Attribute, Context, JsNativeError, JsResult,
-    JsString, JsValue, NativeFunction,
+    js_string, object::builtins::JsFunction, object::ObjectInitializer, property::Attribute, Context,
+    JsNativeError, JsResult, JsString, JsValue, NativeFunction,
 };
 use cit_js::{BoaJitConfig, BoaJitEngine};
+
+/// A pending timer: JS callback + the moment it is due.
+struct Timer {
+    due: Instant,
+    callback: JsFunction,
+}
+
+thread_local! {
+    static TIMERS: RefCell<Vec<Timer>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Rust-backed `setTimeout(callback, ms)` — queues a JS function to run later.
+fn js_set_timeout(_this: &JsValue, args: &[JsValue], context: &mut Context) -> JsResult<JsValue> {
+    let Some(cb_val) = args.first() else {
+        return Err(JsNativeError::typ()
+            .with_message("setTimeout(fn, ms): missing callback")
+            .into());
+    };
+    let Some(callback) = cb_val.as_function() else {
+        return Err(JsNativeError::typ()
+            .with_message("setTimeout(fn, ms): first argument is not a function")
+            .into());
+    };
+    let ms = match args.get(1) {
+        Some(v) => {
+            let n = v.to_number(context)?;
+            if n.is_finite() && n > 0.0 {
+                n as u64
+            } else {
+                0
+            }
+        }
+        None => 0,
+    };
+    TIMERS.with(|q| {
+        q.borrow_mut().push(Timer {
+            due: Instant::now() + Duration::from_millis(ms),
+            callback,
+        });
+    });
+    Ok(JsValue::undefined())
+}
+
+/// The host event loop: drain microtasks, then run due timers in time order until none remain.
+fn run_event_loop(engine: &mut BoaJitEngine) {
+    loop {
+        engine.context_mut().run_jobs().expect("run jobs");
+
+        let next = TIMERS.with(|q| {
+            let mut q = q.borrow_mut();
+            if q.is_empty() {
+                return None;
+            }
+            q.sort_by_key(|t| t.due);
+            let timer = q.remove(0);
+            let wait = timer.due.saturating_duration_since(Instant::now());
+            Some((wait, timer))
+        });
+
+        let Some((wait, timer)) = next else { break };
+        if !wait.is_zero() {
+            std::thread::sleep(wait);
+        }
+        timer
+            .callback
+            .call(&JsValue::undefined(), &[], engine.context_mut())
+            .expect("timer callback");
+    }
+}
 
 /// Rust-backed `console.log`: converts each JS argument to text and prints it.
 fn js_log(_this: &JsValue, args: &[JsValue], context: &mut Context) -> JsResult<JsValue> {
@@ -56,6 +128,12 @@ fn install_host_globals(engine: &mut BoaJitEngine) {
         .build();
     ctx.register_global_property(js_string!("console"), console, Attribute::all())
         .expect("register console");
+    ctx.register_global_builtin_callable(
+        js_string!("setTimeout"),
+        2,
+        NativeFunction::from_fn_ptr(js_set_timeout),
+    )
+    .expect("register setTimeout");
     ctx.register_global_builtin_callable(
         js_string!("readFile"),
         1,
@@ -145,4 +223,6 @@ fn main() {
         s.per_fn_tier2_calls,
         s.interpreter_fallbacks,
     );
+
+    run_event_loop(&mut engine);
 }

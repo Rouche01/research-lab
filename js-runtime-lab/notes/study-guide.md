@@ -128,6 +128,10 @@ So there are four portability answers:
   - *In plain words:* the compiler is written in the language it compiles (Rust in Rust, Blood in Blood) — like a dictionary written using the language it defines. You need a starter binary to break the egg-and-chicken circle.
 - **JITless** — V8 with JIT disabled (`--jitless`); same JS, no optimized tiers.
 - **Startup cost** — time to get from process spawn to first useful work; distinct from steady-state throughput.
+- **Event loop** — host-owned loop: drain microtasks, then pick due macrotasks (timers, I/O, events) in time order, repeat until nothing is pending. The engine has no clock or scheduler.
+- **Microtask (job)** — Promise reactions, `await` continuations, `queueMicrotask`; defined by ECMAScript. The engine supplies the job queue (Boa: `Context::run_jobs()`); the host drains it to completion right after the current task (when the stack is empty), before the next timer/I/O task.
+- **Macrotask (task)** — timer callbacks, I/O readiness, events; host-provided. Queued and run when due/ready, one at a time, with microtask draining between them.
+- **Ordering proof** — `setTimeout(f, 0); Promise.resolve().then(g); h();` → `h`, `g`, `f`. Same rule inside every task: promises queued in a timer callback drain before the next timer.
 
 ## 3. Q&A log
 
@@ -257,6 +261,23 @@ prompt-injection safety — not just a wrapper.
 **Why it matters:** it's the same engine/host boundary Project C step 1 is teaching, scaled up —
 the engine barely changes; all the design is in the host surface.
 **Evidence / pointer:** step-1 chunks 1–2 (`js_log`, `js_read_file`); `results.md`; §1 Runtime/host.
+
+### 2026-12-29 — Does the JS engine support async itself, or is async a host thing? Where do Promises vs setTimeout live?
+**Short answer:** Split. The **engine** implements `Promise`, `async`/`await`, and the microtask/job
+queue per ECMAScript (Boa exposes `Context::run_jobs()`). The **host** supplies timers, I/O, events
+(`setTimeout` just queues `{due, callback}` and returns) and the **event loop** that decides when to
+drain microtasks and which macrotask runs next. The engine has no clock or scheduler.
+**Two priorities in one loop:** microtasks (Promise `.then`, `await` continuations,
+`queueMicrotask`) run immediately after the current task, drained to completion before the next
+macrotask; macrotasks (timers, I/O) wait for due/ready. So `setTimeout(f,0);
+Promise.resolve().then(g); h()` prints `h, g, f` — even a 0 ms timer is after a promise. Same rule
+inside every timer callback.
+**Why it matters:** explains where the host boundary sits for async — the `setTimeout` chunk is
+pure host; the Promise chunk is engine machinery + host-driven `run_jobs()`. Our host's
+`run_event_loop` does `run_jobs()` → earliest due timer → repeat; real hosts also keep the loop
+alive for I/O.
+**Evidence / pointer:** step-1 chunk 3 (`js_set_timeout`, `run_event_loop` in
+`scratch/pure-rust-host/src/main.rs`); ECMAScript jobs vs host timers (WHATWG HTML / Node loop).
 
 ## 4. Experiment notes
 
