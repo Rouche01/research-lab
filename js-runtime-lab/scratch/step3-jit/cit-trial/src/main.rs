@@ -70,8 +70,15 @@ sieveSeg({n})"#
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let kernel = args.get(1).map(String::as_str).unwrap_or("hello");
-    let default_n = if kernel.starts_with("sieve") { "5000000" } else { "35" };
-    let n = args.get(2).map(String::as_str).unwrap_or(default_n);
+
+    let script = if kernel == "runfile" {
+        let path = args.get(2).expect("usage: cit-trial runfile <path.js>");
+        std::fs::read_to_string(path).expect("read script")
+    } else {
+        let default_n = if kernel.starts_with("sieve") { "5000000" } else { "35" };
+        let n = args.get(2).map(String::as_str).unwrap_or(default_n);
+        kernel_script(kernel, n)
+    };
 
     let mut engine = BoaJitEngine::with_config(
         BoaJitConfig::new()
@@ -79,7 +86,6 @@ fn main() {
             .with_tier2_threshold(2),
     );
 
-    let script = kernel_script(kernel, n);
     let out = engine.eval_string(&script).expect("eval kernel");
     println!("{out}");
 

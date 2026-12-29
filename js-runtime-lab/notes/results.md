@@ -201,3 +201,22 @@ Candidates: `cit-js 0.1.0` (Boa 0.22 + JIT, crate `scratch/step3-jit/cit-trial/`
 - So cit-js's native typed-array allocation ceiling is a hard 16,384 elements per array; lift by
   changing kernel (segmented — needs a supported subset) or patching cit-js limits (risky: tied
   to nursery/back-end constraints), rather than by a trivial code tweak.
+
+### Sieve workaround found (bisect via `runfile` mode)
+
+Added `runfile <path>` mode to cit-trial and bisected the segmented sieve with small probes
+(`scratch/step3-jit/probes/`):
+
+- Isolated constructs all JIT'd (dynamic `new Uint8Array(size)` inside a loop, `Math.min`, `Math.floor` /
+  `Math.sqrt` in loops, nested marking loops).
+- **Culprit:** `const limit = Math.floor(Math.sqrt(n)) + 1; const small = new Uint8Array(limit + 1);`
+  — the float (`f64`) result used as a typed-array length makes cit-js decline the function
+  (`compiled_functions=0`). Coercing to i32 fixes it: `const limit = (Math.sqrt(n) | 0) + 1;`.
+- With i32 cast, segmented sieve (`sieveSeg`, blocks ≤16,384) JITs:
+  `compiled_functions=1 native_calls=1 tier1=1 fallbacks=0`, output `348513`.
+- Timing: single call **0.9256 s** (includes Tier-1 compile/run); 6 calls in one script → 1.1181 s
+  total, stats `tier1=1 tier2=5` → steady Tier-2 ≈ **38.5 ms/call** (vs plain Boa 1.637 s ≈ 42×,
+  Node 52 ms, Bun 25 ms, Go 15 ms, Rust 11 ms).
+- So cit-js covers **both** kernels with three source rules: no `.fill()` (loop init), force i32 on
+  typed-array lengths (`| 0`), and keep arrays ≤16,384 elements (segmented sieve).
+  Full write-up of limits + proper-fix scope: [cit-js-jit-limits.md](./cit-js-jit-limits.md).

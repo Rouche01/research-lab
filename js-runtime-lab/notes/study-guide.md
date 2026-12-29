@@ -334,8 +334,11 @@ Naive `fib(35)` and sieve (n = 5,000,000), Apple M1 Pro; raw numbers in [results
     Path chosen: cit-js for step 4; first task = lift the sieve fallback. **Diagnosis (step 4
     start):** cutoff is exact at typed-array length 16,384 (`new TypedArray(len)` capped by
     `MAX_NEW_ARRAY_LEN` in cit-js; larger lengths force a bailout to Boa); `.fill()` is unsupported
-    at any size; a segmented-sieve workaround still falls back at compile time (another unsupported
-    construct).
+    at any size; a segmented-sieve workaround was blocked at compile time by a float used as
+    `new Uint8Array(length)` — fixed with `(Math.sqrt(n) | 0) + 1`. With that, segmented sieve JITs:
+    Tier-1 compile+run 0.926 s first call, steady Tier-2 ≈ **38.5 ms/call** (≈42× Boa, ≈ Node 52 ms).
+    Rules for cit-js-friendly JS: no `.fill()`, i32 lengths (`| 0`), arrays ≤16,384 (segment).
+    Limits + proper-fix scope: [cit-js-jit-limits.md](./cit-js-jit-limits.md).
 11. **Caveats:** two kernels (both small/unoptimized loops), one machine, PyPy not measured yet;
     step 4 trace is partial; JIT candidate numbers use different Boa versions (cit-js 0.22, rubys ~1.0.0-dev).
 
