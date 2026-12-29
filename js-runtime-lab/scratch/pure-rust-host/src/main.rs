@@ -1,63 +1,66 @@
-//! Project C step 0 — the Boa spike.
+//! Project C step 4 — the pure-Rust host with a JIT tier.
 //!
-//! A minimal Rust host around the pure-Rust Boa JS engine:
-//!   - `console.log` exposed as a NativeFunction
-//!   - run the lab's two kernels (`fib`, `sieve`) in Boa
-//!   - `hello` mode for startup comparisons
+//! Originally a bare `boa_engine` embed (step 0); now the engine is `cit-js`, a
+//! Boa 0.22 wrapper with a multi-tier JIT (copy-and-patch Tier-1 + Cranelift
+//! Tier-2). `console.log` is not registered here — `eval_string` returns the
+//! result string directly.
+//!
+//! cit-js-friendly JS rules used by the kernels:
+//!   - no TypedArray.fill() (loop init instead)
+//!   - integer-typed array lengths (`| 0`)
+//!   - arrays <= 16,384 elements (segmented sieve)
 //!
 //! Usage:
 //!   pure-rust-host hello
 //!   pure-rust-host fib 35
-//!   pure-rust-host sieve 5000000
+//!   pure-rust-host sieve 5000000        (single call — includes first-call JIT compile)
+//!   pure-rust-host sieve-warm 5000000   (six calls — steady Tier-2 measured by difference)
 
-use boa_engine::{
-    js_string, object::ObjectInitializer, property::Attribute, Context, JsResult, JsValue,
-    NativeFunction, Source,
-};
+use cit_js::{BoaJitConfig, BoaJitEngine};
 
-fn js_log(_this: &JsValue, args: &[JsValue], context: &mut Context) -> JsResult<JsValue> {
-    let mut parts = Vec::with_capacity(args.len());
-    for arg in args {
-        parts.push(arg.to_string(context)?.to_std_string_escaped());
+const SIEVE_JS: &str = r#"
+function sieveSeg(n) {
+  const limit = (Math.sqrt(n) | 0) + 1;
+  const small = new Uint8Array(limit + 1);
+  for (let i = 0; i <= limit; i++) small[i] = 1;
+  small[0] = 0;
+  small[1] = 0;
+  for (let p = 2; p * p <= limit; p++) {
+    if (small[p]) {
+      for (let j = p * p; j <= limit; j += p) small[j] = 0;
     }
-    println!("{}", parts.join(" "));
-    Ok(JsValue::undefined())
+  }
+  let count = 0;
+  for (let i = 2; i <= limit; i++) count += small[i];
+  const SEG = 16384;
+  for (let lo = limit + 1; lo <= n; lo += SEG) {
+    const hi = Math.min(lo + SEG - 1, n);
+    const size = hi - lo + 1;
+    const seg = new Uint8Array(size);
+    for (let i = 0; i < size; i++) seg[i] = 1;
+    for (let p = 2; p <= limit; p++) {
+      if (small[p]) {
+        let start = Math.floor((lo + p - 1) / p) * p;
+        if (start < p * p) start = p * p;
+        for (let j = start; j <= hi; j += p) seg[j - lo] = 0;
+      }
+    }
+    for (let i = 0; i < size; i++) count += seg[i];
+  }
+  return count;
 }
+"#;
 
-fn build_context() -> Context {
-    let mut context = Context::default();
-    let console = ObjectInitializer::new(&mut context)
-        .function(NativeFunction::from_fn_ptr(js_log), js_string!("log"), 0)
-        .build();
-    context
-        .register_global_property(js_string!("console"), console, Attribute::all())
-        .expect("register console");
-    context
-}
-
-fn kernel_source(kernel: &str, n: &str) -> String {
+fn kernel_script(kernel: &str, n: &str) -> String {
     match kernel {
+        "hello" => "1 + 2".to_string(),
         "fib" => format!(
             "function fib(n) {{ return n < 2 ? n : fib(n - 1) + fib(n - 2); }}\nfib({n})"
         ),
-        "sieve" => format!(
-            r#"(() => {{
-  const n = {n};
-  const sieve = new Uint8Array(n + 1);
-  sieve.fill(1);
-  sieve[0] = 0;
-  sieve[1] = 0;
-  for (let i = 2; i * i <= n; i++) {{
-    if (sieve[i]) {{
-      for (let j = i * i; j <= n; j += i) sieve[j] = 0;
-    }}
-  }}
-  let count = 0;
-  for (let i = 2; i <= n; i++) count += sieve[i];
-  return count;
-}})()"#
+        "sieve" => format!("{SIEVE_JS}sieveSeg({n})"),
+        "sieve-warm" => format!(
+            "{SIEVE_JS}sieveSeg({n});sieveSeg({n});sieveSeg({n});sieveSeg({n});sieveSeg({n});sieveSeg({n})"
         ),
-        "hello" => "console.log('hello')".to_string(),
         other => panic!("unknown kernel: {other}"),
     }
 }
@@ -65,27 +68,26 @@ fn kernel_source(kernel: &str, n: &str) -> String {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let kernel = args.get(1).map(String::as_str).unwrap_or("hello");
-    let default_n = if kernel == "sieve" { "5000000" } else { "35" };
+    let default_n = if kernel.starts_with("sieve") { "5000000" } else { "35" };
     let n = args.get(2).map(String::as_str).unwrap_or(default_n);
 
-    let mut context = build_context();
-    if kernel == "hello" {
-        let hello = kernel_source("hello", n);
-        context
-            .eval(Source::from_bytes(hello.as_str()))
-            .expect("eval hello");
-        return;
-    }
+    let mut engine = BoaJitEngine::with_config(
+        BoaJitConfig::new()
+            .with_tier1_threshold(1)
+            .with_tier2_threshold(2),
+    );
 
-    let script = kernel_source(kernel, n);
-    let value = context
-        .eval(Source::from_bytes(script.as_str()))
-        .expect("eval kernel");
-    println!(
-        "{}",
-        value
-            .to_string(&mut context)
-            .expect("stringify")
-            .to_std_string_escaped()
+    let script = kernel_script(kernel, n);
+    let out = engine.eval_string(&script).expect("eval kernel");
+    println!("{out}");
+
+    let s = engine.stats();
+    eprintln!(
+        "stats: compiled_functions={} native_calls={} tier1={} tier2={} fallbacks={}",
+        s.compiled_functions,
+        s.per_fn_native_calls,
+        s.per_fn_tier1_calls,
+        s.per_fn_tier2_calls,
+        s.interpreter_fallbacks,
     );
 }

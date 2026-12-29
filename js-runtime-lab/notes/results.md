@@ -161,6 +161,25 @@ Takeaways: Boa is an easy, small, fast-starting pure-Rust host — and a *slow* 
 compute (much slower than CPython here). Startup is solved by the embedded engine; execution speed
 is the hard part. This is the baseline a Cranelift JIT tier (step 4) would have to beat.
 
+## Project C step 4 — cit-js wired into the pure-Rust host
+
+Run: 2026-12-29. `scratch/pure-rust-host/` now uses `cit-js` 0.1.0 (Boa 0.22 + JIT tiers) instead
+of bare `boa_engine`; `console.log` registration dropped (`eval_string` returns the result string).
+Kernels adapted per [cit-js-jit-limits.md](./cit-js-jit-limits.md): fib unchanged; sieve = segmented,
+loop-init, i32 limit (`(Math.sqrt(n) | 0) + 1`). Command: `python3 scratch/bench/bench_step4.py`;
+JSON: `results-project-c-step4.json`. Binary: **14 MB**.
+
+| Mode | Plain Boa (step 0) | cit-js host (step 4) | Speedup | cit-js stats |
+|---|---:|---:|---:|---|
+| hello (startup) | 0.0049 s | 0.0057 s | 0.86× | compiled_functions=1, native_calls=0 |
+| fib(35) | 3.8031 s | **0.1875 s** | **20.3×** | tier1=1, fallbacks=0 |
+| sieve 5M (1 call) | 1.6372 s | **0.9259 s** | **1.77×** (includes Tier-1 compile) | tier1=1, fallbacks=0 |
+| sieve 5M ×6 | — | 1.1229 s total | steady **≈ 39.4 ms/call** → **42× Boa** | tier1=1, tier2=5 |
+
+- fib(35) 0.1875 s vs cit-trial's 0.1475 s earlier — run-to-run noise, still ~20–26× over Boa and Node-class (Node 0.124 s).
+- sieve single call pays Tier-1 compile + first run; the 2nd–6th calls run Tier-2 Cranelift: ≈ 39 ms each — about Node (52 ms), still ~2.5–3.5× behind native Rust 11 ms / Go 15 ms.
+- Startup unchanged (5.7 ms), binary grew 8.7 → 14 MB (JIT/Cranelift included).
+
 ## Project C step 3 — JIT path decision
 
 Run: 2026-12-28. Decision note: [step3-jit-decision.md](./step3-jit-decision.md).

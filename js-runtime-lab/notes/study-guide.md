@@ -268,6 +268,7 @@ Links and what we learned running the plan's steps (details in [results.md](./re
 - Project B — mini Rust+V8 host: *(not yet)*
 - Project C step 0 — Boa spike (pure-Rust host, `scratch/pure-rust-host/`): done 2026-12-28 — `boa_engine 0.22.0`, `console.log` via `NativeFunction`; startup 4.9 ms (near native), fib(35) 3.803 s, sieve 5M 1.637 s (outputs correct); binary 8.7 MB. See [results.md](./results.md).
 - Project C step 3 — JIT path decision: done 2026-12-28 — **take `cit-js`**. cit-js fib(35) 0.1475 s (25.8× vs plain Boa, Tier-1 native, no fallback); sieve 5M falls back (1.69 s ≈ Boa; loop-init n=1000 JITs, n=5M falls back). rubys/boa cranelift-jit fork: no win (fib 5.57 s slower than Boa, sieve ≈ Boa). See [step3-jit-decision.md](./step3-jit-decision.md).
+- Project C step 4 — cit-js wired into `scratch/pure-rust-host/`: done 2026-12-29 — fib(35) **0.1875 s** (20.3× vs Boa), sieve 5M single **0.9259 s** (1.77×, incl. Tier-1 compile), warm ×6 → **≈ 39.4 ms/call** (42× Boa, Tier-2); startup 5.7 ms; binary 14 MB; stats native, fallbacks=0. See [results.md](./results.md) + [cit-js-jit-limits.md](./cit-js-jit-limits.md).
 - Extra kernel — prime sieve (n=5,000,000, cross-check): done 2026-12-28 — Rust 0.011 s, Go 0.015 s, Bun 0.025 s, Deno 0.042 s, Node 0.052 s, `node --jitless` 0.286 s, CPython 0.567 s (all output 348513). See [results.md](./results.md).
 
 ### Kernel 1 vs kernel 2 — what each stresses
@@ -367,8 +368,9 @@ Naive `fib(35)` and sieve (n = 5,000,000), Apple M1 Pro; raw numbers in [results
 
 - [ ] Explain in one paragraph why Bun/Deno are not "AOT JS"
 - [ ] At least one table: wall time + binary/artifact size across targets ([results.md](./results.md))
-- [ ] A host that can eval a string and print via a Rust-backed `console.log`
+- [x] A host that can eval a string and print via a Rust-backed `console.log` — done in the step-0 Boa spike (registered via `NativeFunction`); the step-4 cit-js host returns result strings instead.
 - [ ] Optional: one intentional deopt captured in a trace snippet under `notes/traces/`
+- [x] Optional/ambitious: one hot numeric function in our Boa host measured before/after a Cranelift tier — Boa 3.803 s → cit-js 0.1875 s (fib), sieve 1.637 s → 39.4 ms warm (Tier-2), stats show tier1/tier2 (step 4).
 
 ## 8. Plain-language explainers
 
