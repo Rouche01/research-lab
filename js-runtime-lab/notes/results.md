@@ -183,3 +183,21 @@ Candidates: `cit-js 0.1.0` (Boa 0.22 + JIT, crate `scratch/step3-jit/cit-trial/`
 - **Decision (rule: any ≥2× win wins):** take `cit-js` for step 4; investigate the sieve 5M
   fallback. Step 4 target: beat 3.803 s fib / 1.637 s sieve; with cit-js the fib bar is 0.1475 s.
   Raw JSON: `results-step3-cit-js.json`, `results-step3-rubys.json`, `results-step3-cit-js-sieve2-probe.json`.
+
+### Sieve fallback diagnosis (step 4 start, 2026-12-28)
+
+- `sieve` (`.fill(1)`) falls back at **every** n (even 1000) — `TypedArray.fill` isn't in cit-js's
+  native subset.
+- `sieve2` (loop-initialised Uint8Array) JITs up to **n = 16,383** and falls back at **n = 16,384**
+  (cutoff is exact: array length `n + 1` ≤ 16,384 passes, 16,385 fails).
+- Root cause in cit-js source: `src/jit/ir_lower/calls_and_inlining/mod.rs` →
+  `lower_new_typed_array_len` caps `new TypedArray(len)` at
+  `min(MAX_NEW_ARRAY_LEN = 16_384, MAX_NATIVE_ALLOC_ELEMS = 1<<20)`; `too_big` emits
+  `force_i32_narrowing_deopt` → runtime bailout to the Boa interpreter. Small n works; larger n
+  compiles then deopts.
+- Workaround tried: **segmented sieve** (`sieve3`, blocks of 16,384 elements) — still falls back at
+  **compile time** (`compiled_functions=0`, `fallbacks=1`; median 2.81 s at 5M, correct 348513):
+  another construct in that script is outside the native subset.
+- So cit-js's native typed-array allocation ceiling is a hard 16,384 elements per array; lift by
+  changing kernel (segmented — needs a supported subset) or patching cit-js limits (risky: tied
+  to nursery/back-end constraints), rather than by a trivial code tweak.

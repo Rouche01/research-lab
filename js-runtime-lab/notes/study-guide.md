@@ -331,7 +331,11 @@ Naive `fib(35)` and sieve (n = 5,000,000), Apple M1 Pro; raw numbers in [results
     from 3.803 s to 0.1475 s (Tier-1 native, no fallback; close to Node's 0.124 s), yet declined
     sieve 5M (`fallbacks=1`, time = plain Boa; loop-init n=1000 JITs, n=5M falls back — likely a
     size/runtime guard). `rubys`' Boa Cranelift fork gave no win on our kernels (fib 5.57 s).
-    Path chosen: cit-js for step 4; first task = lift the sieve fallback.
+    Path chosen: cit-js for step 4; first task = lift the sieve fallback. **Diagnosis (step 4
+    start):** cutoff is exact at typed-array length 16,384 (`new TypedArray(len)` capped by
+    `MAX_NEW_ARRAY_LEN` in cit-js; larger lengths force a bailout to Boa); `.fill()` is unsupported
+    at any size; a segmented-sieve workaround still falls back at compile time (another unsupported
+    construct).
 11. **Caveats:** two kernels (both small/unoptimized loops), one machine, PyPy not measured yet;
     step 4 trace is partial; JIT candidate numbers use different Boa versions (cit-js 0.22, rubys ~1.0.0-dev).
 
