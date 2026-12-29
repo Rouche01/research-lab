@@ -17,8 +17,8 @@
 //!   pure-rust-host sieve-warm 5000000   (six calls — steady Tier-2 measured by difference)
 
 use boa_engine::{
-    js_string, object::ObjectInitializer, property::Attribute, Context, JsResult, JsValue,
-    NativeFunction,
+    js_string, object::ObjectInitializer, property::Attribute, Context, JsNativeError, JsResult,
+    JsString, JsValue, NativeFunction,
 };
 use cit_js::{BoaJitConfig, BoaJitEngine};
 
@@ -32,14 +32,36 @@ fn js_log(_this: &JsValue, args: &[JsValue], context: &mut Context) -> JsResult<
     Ok(JsValue::undefined())
 }
 
-/// Install `console.log` on the engine's global object.
-fn install_console(engine: &mut BoaJitEngine) {
+/// Rust-backed `readFile(path)` — sync filesystem read, returns the file as a JS string.
+fn js_read_file(_this: &JsValue, args: &[JsValue], context: &mut Context) -> JsResult<JsValue> {
+    let Some(arg) = args.first() else {
+        return Err(JsNativeError::typ()
+            .with_message("readFile(path): missing path")
+            .into());
+    };
+    let path = arg.to_string(context)?.to_std_string_escaped();
+    match std::fs::read_to_string(&path) {
+        Ok(contents) => Ok(JsString::from(contents).into()),
+        Err(e) => Err(JsNativeError::typ()
+            .with_message(format!("readFile({path}): {e}"))
+            .into()),
+    }
+}
+
+/// Install the host-provided globals on the engine's global object.
+fn install_host_globals(engine: &mut BoaJitEngine) {
     let ctx = engine.context_mut();
     let console = ObjectInitializer::new(ctx)
         .function(NativeFunction::from_fn_ptr(js_log), js_string!("log"), 0)
         .build();
     ctx.register_global_property(js_string!("console"), console, Attribute::all())
         .expect("register console");
+    ctx.register_global_builtin_callable(
+        js_string!("readFile"),
+        1,
+        NativeFunction::from_fn_ptr(js_read_file),
+    )
+    .expect("register readFile");
 }
 
 const SIEVE_JS: &str = r#"
@@ -92,17 +114,23 @@ fn kernel_script(kernel: &str, n: &str) -> String {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let kernel = args.get(1).map(String::as_str).unwrap_or("hello");
-    let default_n = if kernel.starts_with("sieve") { "5000000" } else { "35" };
-    let n = args.get(2).map(String::as_str).unwrap_or(default_n);
+
+    let script = if kernel == "eval" {
+        args.get(2)
+            .expect("usage: pure-rust-host eval '<js>'")
+            .clone()
+    } else {
+        let default_n = if kernel.starts_with("sieve") { "5000000" } else { "35" };
+        let n = args.get(2).map(String::as_str).unwrap_or(default_n);
+        kernel_script(kernel, n)
+    };
 
     let mut engine = BoaJitEngine::with_config(
         BoaJitConfig::new()
             .with_tier1_threshold(1)
             .with_tier2_threshold(2),
     );
-    install_console(&mut engine);
-
-    let script = kernel_script(kernel, n);
+    install_host_globals(&mut engine);
     let out = engine.eval_string(&script).expect("eval kernel");
     if out != "undefined" {
         println!("{out}");

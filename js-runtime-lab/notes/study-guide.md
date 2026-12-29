@@ -238,6 +238,26 @@ needs years of inline caches, fast calls, multi-tier JIT and deopt.
 **Evidence / pointer:** `results.md` Project C step 0 (Boa 3.803 s / 1.637 s, 4.9 ms startup);
 §4 Findings #9.
 
+### 2026-12-29 — How do runtimes add new APIs (readFile, fetch, Bun.serve) — and could a browser expose first-class AI the same way?
+**Short answer:** Yes — same mechanism: the host registers native functions/objects on the JS engine's
+global (or a namespace) via the embedding API. V8 `FunctionTemplate`, JSC C API, Boa
+`NativeFunction` are all the same move. Our Project C step 1 is the miniature: `js_log` +
+`js_read_file` registered as `console.log` and `readFile`; the engine has no idea what a file is.
+**Language built-ins vs host APIs:** `Array`/`Map`/`Promise`/`JSON` come from the engine (spec);
+`fs`, `fetch`, timers, `console` come from the host. Node puts most in modules (`node:fs`),
+Deno/Bun on globals/namespaces (`Deno.readTextFile`, `Bun.file`, `Bun.serve`), browsers on globals
+(`window.*`) — packaging choice, same boundary.
+**Browser with first-class AI:** the host can expose e.g. `window.ai.languageModel.create()` with
+streams/events; the host owns keys/auth/quota/permissions/caching and Promise/event-loop plumbing.
+Vendor precedents exist (Chrome built-in AI Prompt API with Gemini Nano, Edge built-in AI);
+WebGPU + WebLLM/Transformers.js is the library path. Implementations: remote LLM behind the
+host API, or a local model runtime in the host. "First-class" = standardized API shape,
+permission/consent, quota/cost controls, streaming (`ReadableStream`), model lifecycle, sandbox and
+prompt-injection safety — not just a wrapper.
+**Why it matters:** it's the same engine/host boundary Project C step 1 is teaching, scaled up —
+the engine barely changes; all the design is in the host surface.
+**Evidence / pointer:** step-1 chunks 1–2 (`js_log`, `js_read_file`); `results.md`; §1 Runtime/host.
+
 ## 4. Experiment notes
 
 Links and what we learned running the plan's steps (details in [results.md](./results.md)).
