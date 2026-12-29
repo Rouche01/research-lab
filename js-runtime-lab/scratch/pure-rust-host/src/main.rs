@@ -16,7 +16,31 @@
 //!   pure-rust-host sieve 5000000        (single call — includes first-call JIT compile)
 //!   pure-rust-host sieve-warm 5000000   (six calls — steady Tier-2 measured by difference)
 
+use boa_engine::{
+    js_string, object::ObjectInitializer, property::Attribute, Context, JsResult, JsValue,
+    NativeFunction,
+};
 use cit_js::{BoaJitConfig, BoaJitEngine};
+
+/// Rust-backed `console.log`: converts each JS argument to text and prints it.
+fn js_log(_this: &JsValue, args: &[JsValue], context: &mut Context) -> JsResult<JsValue> {
+    let mut parts = Vec::with_capacity(args.len());
+    for arg in args {
+        parts.push(arg.to_string(context)?.to_std_string_escaped());
+    }
+    println!("{}", parts.join(" "));
+    Ok(JsValue::undefined())
+}
+
+/// Install `console.log` on the engine's global object.
+fn install_console(engine: &mut BoaJitEngine) {
+    let ctx = engine.context_mut();
+    let console = ObjectInitializer::new(ctx)
+        .function(NativeFunction::from_fn_ptr(js_log), js_string!("log"), 0)
+        .build();
+    ctx.register_global_property(js_string!("console"), console, Attribute::all())
+        .expect("register console");
+}
 
 const SIEVE_JS: &str = r#"
 function sieveSeg(n) {
@@ -53,7 +77,7 @@ function sieveSeg(n) {
 
 fn kernel_script(kernel: &str, n: &str) -> String {
     match kernel {
-        "hello" => "1 + 2".to_string(),
+        "hello" => "console.log('hello')".to_string(),
         "fib" => format!(
             "function fib(n) {{ return n < 2 ? n : fib(n - 1) + fib(n - 2); }}\nfib({n})"
         ),
@@ -76,10 +100,13 @@ fn main() {
             .with_tier1_threshold(1)
             .with_tier2_threshold(2),
     );
+    install_console(&mut engine);
 
     let script = kernel_script(kernel, n);
     let out = engine.eval_string(&script).expect("eval kernel");
-    println!("{out}");
+    if out != "undefined" {
+        println!("{out}");
+    }
 
     let s = engine.stats();
     eprintln!(

@@ -5,6 +5,7 @@ edition = "2021"
 
 [dependencies]
 cit-js = "0.1"
+boa_engine = "0.22"
 
 [profile.release]
 opt-level = 3
