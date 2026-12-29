@@ -17,11 +17,15 @@
 //!   pure-rust-host sieve-warm 5000000   (six calls — steady Tier-2 measured by difference)
 
 use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use boa_engine::builtins::promise::PromiseState;
+use boa_engine::module::SimpleModuleLoader;
 use boa_engine::{
     js_string, object::builtins::JsFunction, object::ObjectInitializer, property::Attribute, Context,
-    JsNativeError, JsResult, JsString, JsValue, NativeFunction,
+    JsNativeError, JsResult, JsString, JsValue, Module, NativeFunction, Source,
 };
 use cit_js::{BoaJitConfig, BoaJitEngine};
 
@@ -189,9 +193,43 @@ fn kernel_script(kernel: &str, n: &str) -> String {
     }
 }
 
+/// Parse, link and evaluate an ES module from a file path (imports resolve relative to cwd).
+fn run_module(engine: &mut BoaJitEngine, path: &str) {
+    let pathbuf = PathBuf::from(path);
+    let source = Source::from_filepath(&pathbuf).expect("read module file");
+    let module = Module::parse(source, None, engine.context_mut()).expect("parse module");
+    let promise = module.load_link_evaluate(engine.context_mut());
+    engine.context_mut().run_jobs().expect("run jobs");
+    match promise.state() {
+        PromiseState::Fulfilled(_) => {}
+        PromiseState::Rejected(err) => panic!("module evaluation rejected: {err:?}"),
+        PromiseState::Pending => eprintln!("module evaluation still pending"),
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let kernel = args.get(1).map(String::as_str).unwrap_or("hello");
+
+    let loader = Rc::new(SimpleModuleLoader::new(Path::new(".")).expect("module loader"));
+    let ctx = Context::builder()
+        .module_loader(loader)
+        .build()
+        .expect("build context");
+    let mut engine = BoaJitEngine::from_context(
+        ctx,
+        BoaJitConfig::new()
+            .with_tier1_threshold(1)
+            .with_tier2_threshold(2),
+    );
+    install_host_globals(&mut engine);
+
+    if kernel == "module" {
+        let path = args.get(2).expect("usage: pure-rust-host module <file.mjs>");
+        run_module(&mut engine, path);
+        run_event_loop(&mut engine);
+        return;
+    }
 
     let script = if kernel == "eval" {
         args.get(2)
@@ -202,13 +240,6 @@ fn main() {
         let n = args.get(2).map(String::as_str).unwrap_or(default_n);
         kernel_script(kernel, n)
     };
-
-    let mut engine = BoaJitEngine::with_config(
-        BoaJitConfig::new()
-            .with_tier1_threshold(1)
-            .with_tier2_threshold(2),
-    );
-    install_host_globals(&mut engine);
     let out = engine.eval_string(&script).expect("eval kernel");
     if out != "undefined" {
         println!("{out}");
