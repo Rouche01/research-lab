@@ -310,6 +310,7 @@ Links and what we learned running the plan's steps (details in [results.md](./re
 - Project C step 0 — Boa spike (pure-Rust host, `scratch/pure-rust-host/`): done 2026-12-28 — `boa_engine 0.22.0`, `console.log` via `NativeFunction`; startup 4.9 ms (near native), fib(35) 3.803 s, sieve 5M 1.637 s (outputs correct); binary 8.7 MB. See [results.md](./results.md).
 - Project C step 3 — JIT path decision: done 2026-12-28 — **take `cit-js`**. cit-js fib(35) 0.1475 s (25.8× vs plain Boa, Tier-1 native, no fallback); sieve 5M falls back (1.69 s ≈ Boa; loop-init n=1000 JITs, n=5M falls back). rubys/boa cranelift-jit fork: no win (fib 5.57 s slower than Boa, sieve ≈ Boa). See [step3-jit-decision.md](./step3-jit-decision.md).
 - Project C step 4 — cit-js wired into `scratch/pure-rust-host/`: done 2026-12-29 — fib(35) **0.1875 s** (20.3× vs Boa), sieve 5M single **0.9259 s** (1.77×, incl. Tier-1 compile), warm ×6 → **≈ 39.4 ms/call** (42× Boa, Tier-2); startup 5.7 ms; binary 14 MB; stats native, fallbacks=0. See [results.md](./results.md) + [cit-js-jit-limits.md](./cit-js-jit-limits.md).
+- Project C step 1 — host features: done 2026-12-29 — `console.log`, `readFile`, `setTimeout` + `run_event_loop` (`run_jobs` → earliest timer), Promises/async verified, ES modules (`SimpleModuleLoader` + `Module::parse`/`load_link_evaluate`), `eval`/`module` CLI modes. fib 0.1423 s (~26.7× Boa), sieve steady ≈ 31.2 ms/call; timer50 = 61.5 ms; module 5.1 ms; binary 15 MB. **Findings: host-calling scripts fall back to interpreter (`fallbacks=1`); module path bypasses cit-js JIT.** See [results.md](./results.md).
 - Extra kernel — prime sieve (n=5,000,000, cross-check): done 2026-12-28 — Rust 0.011 s, Go 0.015 s, Bun 0.025 s, Deno 0.042 s, Node 0.052 s, `node --jitless` 0.286 s, CPython 0.567 s (all output 348513). See [results.md](./results.md).
 
 ### Kernel 1 vs kernel 2 — what each stresses
@@ -381,7 +382,12 @@ Naive `fib(35)` and sieve (n = 5,000,000), Apple M1 Pro; raw numbers in [results
     Tier-1 compile+run 0.926 s first call, steady Tier-2 ≈ **38.5 ms/call** (≈42× Boa, ≈ Node 52 ms).
     Rules for cit-js-friendly JS: no `.fill()`, i32 lengths (`| 0`), arrays ≤16,384 (segment).
     Limits + proper-fix scope: [cit-js-jit-limits.md](./cit-js-jit-limits.md).
-11. **Caveats:** two kernels (both small/unoptimized loops), one machine, PyPy not measured yet;
+11. **Host boundary limits JIT coverage — and modules bypass it.** Any script calling a host
+    `NativeFunction` (`console.log`, `readFile`, `setTimeout`) is declined by cit-js and runs on the
+    Boa interpreter (`fallbacks=1`); pure numeric kernels stay native. Module loading via
+    `Module::parse`/`load_link_evaluate` also runs Boa-only (no cit-js JIT path). Host surface and
+    JIT coverage are separate layers.
+12. **Caveats:** two kernels (both small/unoptimized loops), one machine, PyPy not measured yet;
     step 4 trace is partial; JIT candidate numbers use different Boa versions (cit-js 0.22, rubys ~1.0.0-dev).
 
 ## 5. Misconceptions corrected

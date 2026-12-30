@@ -180,6 +180,47 @@ JSON: `results-project-c-step4.json`. Binary: **14 MB**.
 - sieve single call pays Tier-1 compile + first run; the 2nd–6th calls run Tier-2 Cranelift: ≈ 39 ms each — about Node (52 ms), still ~2.5–3.5× behind native Rust 11 ms / Go 15 ms.
 - Startup unchanged (5.7 ms), binary grew 8.7 → 14 MB (JIT/Cranelift included).
 
+## Project C step 1 — host features (console, readFile, timers, promises, modules)
+
+Run: 2026-12-29. Command: `python3 scratch/bench/bench_step1.py`; JSON:
+`results-project-c-step1.json`. Binary: **15 MB**. All features registered on the cit-js host in
+`scratch/pure-rust-host/src/main.rs`:
+
+- `console.log` — Rust `NativeFunction` (`js_log`), registered on a `console` object.
+- `readFile(path)` — sync host op (`std::fs::read_to_string`), JS string in/out, `TypeError` on missing file.
+- `setTimeout(cb, ms)` + `run_event_loop` — thread-local timer queue; loop does
+  `context.run_jobs()` → sleep until earliest due → call callback → repeat (same loop handles
+  promises; chunks 3–4).
+- `eval <js>` and `module <file.mjs>` CLI modes; `modules-example/{main,lib}.mjs` fixture.
+- Modules: `Context::builder().module_loader(SimpleModuleLoader::new("."))` +
+  `BoaJitEngine::from_context`; `Module::parse` → `load_link_evaluate` → `run_jobs()`.
+
+| Mode | Median | Output | Stats |
+|---|---:|---|---|
+| hello (`console.log`) | 0.0049 s | `hello` | fallbacks=1 |
+| readFile (`Cargo.toml`.length) | 0.0051 s | `182` | fallbacks=1 |
+| timer50 (`setTimeout(..., 50)`) | 0.0615 s | `tick` | fallbacks=1 — ~50 ms real wait + ~11 ms overhead |
+| fib(35) | 0.1423 s | `9227465` | tier1=1, fallbacks=0 (~26.7× Boa) |
+| sieve 5M (1 call) | 0.7166 s | `348513` | tier1=1, fallbacks=0 |
+| sieve 5M ×6 | 0.8728 s total | `348513` | tier1=1, tier2=5 → steady **≈ 31.2 ms/call** (~52× Boa) |
+| module main.mjs | 0.0051 s | `2 + 3 = 5` / `answer = 42` | (module path, Boa-only) |
+
+Findings:
+
+- **Host boundary limits JIT:** every script that calls a host `NativeFunction` (`console.log`,
+  `readFile`, `setTimeout`) falls back to the Boa interpreter (`fallbacks=1`). Pure numeric kernels
+  (`fib`, `sieve`) stay Tier-1/Tier-2 native. JIT coverage ends where host calls begin.
+- **Module path bypasses cit-js's wrapper:** `Module::parse`/`load_link_evaluate` run through Boa
+  directly, no cit-js JIT stats (module code runs on the interpreter). Real runtimes must route
+  modules through their compile tier too.
+- Timers work with real waiting (50 ms timer → 61.5 ms process total); ordering verified in chunks
+  3–4 (`sync → promise → timer`; `t1 → micro → t2`).
+- Startup unchanged (~4.9 ms); binary 14 → 15 MB. Kernel numbers vary run-to-run (fib 0.1875 →
+  0.1423 s; sieve steady 39.4 → 31.2 ms between step-4 and step-1 runs on the same binary —
+  host-load noise; read the deltas not the absolute ms).
+
+Not done (optional): Deno-style permission flags (`--allow-read`).
+
 ## Project C step 3 — JIT path decision
 
 Run: 2026-12-28. Decision note: [step3-jit-decision.md](./step3-jit-decision.md).

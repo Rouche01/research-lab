@@ -1,0 +1,59 @@
+{
+  "engine": "cit-js 0.1.0 + host features (console, readFile, setTimeout loop, modules)",
+  "hello": {
+    "cmd": "hello",
+    "median_s": 0.0049,
+    "min_s": 0.0045,
+    "max_s": 0.0056,
+    "output": "hello",
+    "stats": "stats: compiled_functions=0 native_calls=0 tier1=0 tier2=0 fallbacks=1"
+  },
+  "readFile": {
+    "cmd": "eval readFile(\"Cargo.toml\").length",
+    "median_s": 0.0051,
+    "min_s": 0.0051,
+    "max_s": 0.0057,
+    "output": "182",
+    "stats": "stats: compiled_functions=0 native_calls=0 tier1=0 tier2=0 fallbacks=1"
+  },
+  "timer50": {
+    "cmd": "eval setTimeout(() => console.log(\"tick\"), 50)",
+    "median_s": 0.0615,
+    "min_s": 0.0575,
+    "max_s": 0.0629,
+    "output": "tick",
+    "stats": "stats: compiled_functions=0 native_calls=0 tier1=0 tier2=0 fallbacks=1"
+  },
+  "fib35": {
+    "cmd": "fib 35",
+    "median_s": 0.1423,
+    "min_s": 0.1413,
+    "max_s": 0.143,
+    "output": "9227465",
+    "stats": "stats: compiled_functions=1 native_calls=1 tier1=1 tier2=0 fallbacks=0"
+  },
+  "sieve5M": {
+    "cmd": "sieve 5000000",
+    "median_s": 0.7166,
+    "min_s": 0.7166,
+    "max_s": 0.7203,
+    "output": "348513",
+    "stats": "stats: compiled_functions=1 native_calls=1 tier1=1 tier2=0 fallbacks=0"
+  },
+  "sieve5M_warm6": {
+    "cmd": "sieve-warm 5000000",
+    "median_s": 0.8728,
+    "min_s": 0.8725,
+    "max_s": 0.8763,
+    "output": "348513",
+    "stats": "stats: compiled_functions=1 native_calls=6 tier1=1 tier2=5 fallbacks=0"
+  },
+  "module": {
+    "cmd": "module modules-example/main.mjs",
+    "median_s": 0.0051,
+    "min_s": 0.0049,
+    "max_s": 0.0054,
+    "output": "2 + 3 = 5\nanswer = 42",
+    "stats": ""
+  }
+}
