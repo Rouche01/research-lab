@@ -52,6 +52,110 @@ Both AOT languages still lean on the OS underneath: system calls, libc, virtual 
 support" varies with a language's ideology/goals — batteries-included (Go) vs minimal core (Rust) —
 and that difference is paid for in binary size and programmer decisions, not in whether AOT works.
 
+### Engine vs host: who decides what
+
+A language is two things wearing one name:
+
+1. **The language itself** — rules for variables, functions, objects, loops, errors. Implement once,
+   reuse anywhere.
+2. **The world the program touches** — files, clocks, the network, the screen, permissions.
+   Different on every OS, and something has to decide whether code may use them.
+
+If you bake (2) into (1), the language runs in one environment only, and every environment needs
+its own copy of the whole language. So when a language is meant to be *embedded* — run inside some
+other program — the design cuts a line: **the engine implements the language and nothing else; the
+host owns the engine and decides what it can reach.** The engine knows numbers, strings, objects,
+functions, promises, memory. It has no idea what a file is.
+
+> Image: the **engine is a kitchen; the host is the restaurant.** The kitchen can cook, but the
+> restaurant sets the menu, stocks the ingredients, and decides when orders are taken. The same
+> kitchen can sit in different restaurants with different menus.
+
+| | Engine | Host |
+|---|---|---|
+| Owns | language semantics, object model, memory/GC, interpreter/JIT, built-ins (`Array`, `Map`, `Promise`, `JSON`) | which engine is embedded (Node/Deno → V8, Bun → JSC), which APIs exist and where (Node `node:fs`, Deno `Deno.*`, Bun globals, browser `window.*`), event loop, timers, modules, permissions, startup |
+| Doesn't know | what a file, a socket, or a clock is | how to parse or run the language |
+
+Proof: Node and Deno embed the same V8 and still differ — startup, permissions, module handling —
+because the host builds that surface. Trap to avoid: the host does **not** decide how the engine
+is implemented; it picks an engine and wraps its *use*. V8's internals stay V8's business.
+
+#### Compiled languages: "standard library vs OS"
+
+Rust and Go have no embeddable engine, so there is no second program hosting them. But the same
+boundary is still there, with different names:
+
+```
+your code → standard library / runtime → OS
+```
+
+- Rust: your code calls `std::fs::read` (the standard library); `std` calls libc, libc asks the
+  OS kernel to open the file. The kernel touches the disk.
+- Go: its runtime makes OS calls itself and also carries a scheduler and GC inside the binary.
+
+Here "the host" is the **operating system**. The OS decides what a file is, who may read it, when a
+thread runs. The standard library / runtime is the messenger between your code and those OS
+services — the same job the JS host does for files and timers, just shipped with the language
+instead of as a separate program.
+
+Why the difference? The deployment shape: in Node/Deno the program you launch is the *host* and it
+embeds an engine; in Rust/Go the program you launch is *your code* and the stdlib/runtime sits
+between it and the OS. Same three layers — language, support layer, OS — only the middle layer's
+owner changes.
+
+#### Which languages have the split, and why
+
+| Language | Explicit split? | Why |
+|---|---|---|
+| **JavaScript** | Yes, strongly | Born in the browser; had to run in many hosts with the same semantics and different permissions. The engine was a reusable component from day one. |
+| **Lua** | Yes, by design | Built to be embedded: games, Redis, Nginx host Lua so users can script the host. Tiny VM; the host exposes its own functions (`redis.call`, no file I/O). |
+| **Python** | Yes, in practice | CPython has an embedding API; Blender runs Python and exposes `bpy`. An embedder can leave standard-library pieces out. |
+| **Java / C#** | Partial | A VM boundary exists (JVM, CLR), but the standard library ships with the platform, so "the host" is mostly the OS. |
+| **Rust / Go / C / C++ / Swift** | No | Made to build applications directly on the OS. The program is the top-level thing; support layer is stdlib/runtime, OS underneath. |
+
+Pattern: **languages meant to be embedded split explicitly; languages meant to build applications
+don't need to.**
+
+#### What "different environment" means
+
+An engine makes no OS calls, so the same engine can be dropped into many *hosts*, each exposing a
+different set of capabilities. The "environment" is the program your language runs inside — not
+just the CPU/OS. You port the wrapper, not the language.
+
+| Environment | Host gives JS | Host withholds |
+|---|---|---|
+| Browser tab | DOM, `fetch` (limited), timers, `localStorage` | no files, no sockets, no process; sandboxed |
+| Node server | files, sockets, `fetch`, timers, process | no DOM; near-full OS access |
+| Electron app | DOM + files/OS (whatever the app allows) | app-defined |
+| Cloudflare Workers | `fetch`, caches, small CPU budget | no files, no raw sockets, limited CPU |
+| Game mod layer | game objects, scenes, assets | usually no filesystem/network |
+
+Same pattern elsewhere: Lua in a game (scene API) vs Redis (`redis.call`, no file I/O) vs
+OpenResty (HTTP); CPython in Blender (`bpy`) vs a Jupyter kernel vs a server; SQL in SQLite
+(embedded) vs Postgres (server).
+
+Trade-off: the host can limit what the engine does (e.g. cit-js host calls bypass the JIT).
+
+#### Self-hosting is not runtime support (common mix-up)
+
+**Self-hosting** = the compiler for language X is written in X (`rustc` in Rust, the Go toolchain
+in Go). It needs a seed/stage0 binary to break the chicken-and-egg circle, and it is about the
+*compiler*, not the engine or host.
+
+Rust/Go bundling their stdlib/runtime is a **deployment choice**, not self-hosting. They are fast
+because they compile to machine code at build time, not because they lack a go-between —
+`std`/Go runtime → libc/syscalls → OS is still a layer, and Go's runtime (scheduler + GC) is
+bigger than Rust's.
+
+#### Where compiled languages sit
+
+Rust/Go build hosts, not guests: Rust for browsers (Servo, Firefox/Chromium components), game
+engines, kernels, embedded; Go for servers/CLI/network — GC and runtime make it rare for
+engines/browsers. Two exceptions: Rust runs inside a browser or game engine as WebAssembly (a wasm
+VM hosts it — same host/guest pattern one level down), or as a native library via C ABI (linked
+functions, not a script layer). Neither makes Rust/Go an embeddable scripting language; that role
+stays with Lua/JS/Python.
+
 ### Execution strategy map
 
 "Compiled vs interpreted" hides a spectrum. The real question: **at what point is source turned

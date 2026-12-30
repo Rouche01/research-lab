@@ -24,5 +24,6 @@ When people say a language is “compiled” or “easy to deploy,” what are t
 
 ## Related threads
 
+- [systems-runtime-lab](../systems-runtime-lab) — what sits below Rust/Go std (libc, syscalls, runtime support); the stdlib-vs-OS side of the engine/host boundary.
 - [wireless-radio-lab](../wireless-radio-lab) — same “lab, not paper” grain; different substrate (RF vs execution models).
 - [spec-owned-vericoding](../spec-owned-vericoding) — orthogonal (trust / IR); link only if a verified mid-IR → Wasm/native backend becomes an exit from this lab.

@@ -13,6 +13,7 @@ Personal playground for research threads, technical articles, proofs-of-concept,
 | [spec-owned-vericoding](./spec-owned-vericoding) | active | Human-owned specs/laws; disposable AI bodies; checkable mid-IR vs low-level mush |
 | [wireless-radio-lab](./wireless-radio-lab) | active | Hands-on Wi‑Fi/BT/packets lab (ESP32-first, ≤€80); see [plan.md](./wireless-radio-lab/plan.md) |
 | [js-runtime-lab](./js-runtime-lab) | active | AOT vs JIT vs host runtimes; bench ladder + mini Rust+V8 Deno-like host; see [plan.md](./js-runtime-lab/plan.md) |
+| [systems-runtime-lab](./systems-runtime-lab) | active | What sits below Rust/Go std: libc, syscalls, runtime support, OS boundary |
 
 Update the status column as things move: `dormant` → `active` → `graduated` (link to the new standalone repo once it's split out).
 
